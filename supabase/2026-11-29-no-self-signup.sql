@@ -1,7 +1,7 @@
 -- 🔒 Logins only Goldstone makes (Elie 11/29/26).
--- Two strangers ("gpg7vt0eq1", "probe.txb") had signed themselves up through
--- Supabase's open sign-up, and this trigger made every new login a full team
--- "member". From now on a login that signs itself up is "pending" = no access
+-- Two unknown names ("gpg7vt0eq1", "probe.txb") showed up as teammates. They
+-- turned out to be leftover rows with no login, but the trigger below did make
+-- EVERY new sign-up a full team "member". From now on a login that signs itself up is "pending" = no access
 -- anywhere (database rules allow only admin/member/contractor; the app shows
 -- "This login isn't set up"). Teammates and contractors added from the app are
 -- unaffected — the app sets their role itself.
@@ -27,6 +27,8 @@ begin
 end;
 $$;
 
--- Take access away from the two self-made logins right now (they can also be
--- removed for good in the app: Settings → Team → 🔔 → Remove … login).
-update public.users set role = 'pending' where name in ('gpg7vt0eq1', 'probe.txb');
+-- Clean up names left behind without a login (Supabase → Authentication → Users
+-- didn't list "gpg7vt0eq1" or "probe.txb" — their sign-in accounts are gone, only
+-- the name rows stayed and showed up in the assign list). A row with no login
+-- can't sign in, so removing it changes nothing else; old messages keep names as text.
+delete from public.users u where not exists (select 1 from auth.users a where a.id = u.id);

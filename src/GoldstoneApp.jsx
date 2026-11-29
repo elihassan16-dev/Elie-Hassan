@@ -64,16 +64,51 @@ import { buildXlsx } from "./xlsxWrite";
 import { saveMadeFile } from "./fileSave";
 
 // Reactively tracks whether we're on a phone-width screen (sidebar -> bottom tabs).
+// Phone layout below `breakpoint`. Folding / unfolding / rotating (iPhone Duo,
+// Elie 11/29/26) can fire "resize" before iOS has the new width, which left the
+// open-portrait screen stuck on the computer layout — so also listen to the
+// media query + visualViewport and check again a moment later.
+function screenIsNarrow(breakpoint){
+  if(typeof window==="undefined")return false;
+  const w=Math.min(window.innerWidth||0,(document.documentElement&&document.documentElement.clientWidth)||window.innerWidth||0);
+  return w<breakpoint;
+}
 function useIsMobile(breakpoint = 768) {
-  const [isMobile, setIsMobile] = useState(
-    typeof window !== "undefined" ? window.innerWidth < breakpoint : false
-  );
+  const [isMobile, setIsMobile] = useState(()=>screenIsNarrow(breakpoint));
   useEffect(() => {
-    const onResize = () => setIsMobile(window.innerWidth < breakpoint);
-    window.addEventListener("resize", onResize);
-    return () => window.removeEventListener("resize", onResize);
+    let ts=[];
+    const check = () => setIsMobile(screenIsNarrow(breakpoint));
+    const soon = () => { check(); ts.forEach(clearTimeout); ts=[setTimeout(check,250),setTimeout(check,700)]; };
+    const mq = window.matchMedia ? window.matchMedia(`(max-width: ${breakpoint - 0.02}px)`) : null;
+    if(mq){ mq.addEventListener ? mq.addEventListener("change",soon) : mq.addListener && mq.addListener(soon); }
+    window.addEventListener("resize", soon);
+    window.addEventListener("orientationchange", soon);
+    const vv=window.visualViewport; if(vv) vv.addEventListener("resize", soon);
+    check();
+    return () => {
+      ts.forEach(clearTimeout);
+      if(mq){ mq.removeEventListener ? mq.removeEventListener("change",soon) : mq.removeListener && mq.removeListener(soon); }
+      window.removeEventListener("resize", soon);
+      window.removeEventListener("orientationchange", soon);
+      if(vv) vv.removeEventListener("resize", soon);
+    };
   }, [breakpoint]);
   return isMobile;
+}
+// 📐 Screen measurements (Settings, bottom) — CSS size, pixel ratio and the
+// safe-area insets iOS reports, so odd screens (iPhone Duo) can be tuned.
+function ScreenInfo(){
+  const [v,setV]=useState("");
+  useEffect(()=>{
+    const probe=document.createElement("div");
+    probe.style.cssText="position:fixed;left:0;top:0;visibility:hidden;pointer-events:none;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)";
+    document.body.appendChild(probe);
+    const read=()=>{const cs=getComputedStyle(probe);const n=(x)=>Math.round(parseFloat(x)||0);
+      setV(`📐 ${window.innerWidth}×${window.innerHeight} @${Math.round((window.devicePixelRatio||1)*100)/100}x · safe ${n(cs.paddingTop)}/${n(cs.paddingRight)}/${n(cs.paddingBottom)}/${n(cs.paddingLeft)}`);};
+    read();const t=setInterval(read,1000);
+    return()=>{clearInterval(t);probe.remove();};
+  },[]);
+  return <div style={{padding:"4px 0 0",fontSize:10.5,color:T.textTert,textAlign:"center"}}>{v}</div>;
 }
 // Width of one element (ResizeObserver) — lets a block switch to its compact
 // layout when ITS column is narrow, not just the window (iPhone Duo open in
@@ -13835,6 +13870,7 @@ function SettingsPage({displayName,role,email,isAdmin,teamMembers,team,setUserMu
         {sec("Company")}
         <div style={grp}>{company.map(([k,ic,l],i)=>row(ic,l,()=>onOpenSection(k),{first:i===0}))}</div>
         <div style={{padding:"14px 0 0",fontSize:10.5,color:T.textTert,textAlign:"center"}}>Build {typeof __GS_BUILD__!=="undefined"?__GS_BUILD__:"dev"}{typeof document!=="undefined"&&document.documentElement.classList.contains("gs-ios26")?" · iOS 26 layout":""}</div>
+        <ScreenInfo/>
         <button onClick={forceUpdate} style={{display:"block",margin:"8px auto 0",padding:"0 16px",minHeight:36,borderRadius:18,border:`1px solid ${T.border}`,background:"#fff",color:T.gold,fontWeight:700,fontSize:13,cursor:"pointer",fontFamily:"inherit"}}>↻ Update now</button>
       </div>
     </div>
@@ -23860,7 +23896,7 @@ export function GoldstoneShell(){
   if(loading) return <div style={{height:"100vh",display:"flex",alignItems:"center",justifyContent:"center",background:T.bg,color:T.gold,fontWeight:700,fontSize:16,fontFamily:"-apple-system,BlinkMacSystemFont,'SF Pro Display','Segoe UI',sans-serif"}}>Loading Goldstone…</div>;
 
   return(
-    <div style={{display:"flex",flexDirection:isMobile?"column":"row",height:"100vh",width:"100%",fontFamily:"-apple-system,BlinkMacSystemFont,'SF Pro Display','Segoe UI',sans-serif",background:T.bg,overflow:"hidden"}}>
+    <div style={{display:"flex",flexDirection:isMobile?"column":"row",height:"100vh",width:"100%",boxSizing:"border-box",paddingLeft:"env(safe-area-inset-left)",paddingRight:"env(safe-area-inset-right)",paddingTop:isMobile?0:"env(safe-area-inset-top)",fontFamily:"-apple-system,BlinkMacSystemFont,'SF Pro Display','Segoe UI',sans-serif",background:T.bg,overflow:"hidden"}}>
       {saveError&&(
         <div onClick={clearSaveError} style={{position:"fixed",top:"max(12px,env(safe-area-inset-top))",left:"50%",transform:"translateX(-50%)",zIndex:9999,maxWidth:"92vw",background:"#FFF0EF",border:`1.5px solid ${T.red}`,color:T.red,borderRadius:12,padding:"12px 16px",fontSize:13,fontWeight:600,boxShadow:"0 8px 30px rgba(0,0,0,0.18)",cursor:"pointer",display:"flex",alignItems:"center",gap:10}}>
           <span style={{flex:1}}>{saveError}</span>

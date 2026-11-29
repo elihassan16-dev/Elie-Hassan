@@ -75,6 +75,21 @@ function useIsMobile(breakpoint = 768) {
   }, [breakpoint]);
   return isMobile;
 }
+// Width of one element (ResizeObserver) — lets a block switch to its compact
+// layout when ITS column is narrow, not just the window (iPhone Duo open in
+// landscape = desktop shell with a narrow Tasks column, Elie 11/29/26).
+function useElWidth(){
+  const [w,setW]=useState(0);
+  const ro=useRef(null);
+  const ref=useCallback((el)=>{
+    if(ro.current){ro.current.disconnect();ro.current=null;}
+    if(el&&typeof ResizeObserver!=="undefined"){
+      const o=new ResizeObserver((es)=>{const cw=Math.round(es[0].contentRect.width);setW(p=>p===cw?p:cw);});
+      o.observe(el);ro.current=o;
+    }
+  },[]);
+  return [ref,w];
+}
 
 // T (theme tokens) now lives in src/theme.js — imported above, shared with the
 // contractor portal so both faces of the app look identical.
@@ -9294,6 +9309,7 @@ function PropertyTaskList({property}){
 // TaskRow + task popups as property tasks, backed by the office_tasks store.
 const OFFICE_TASK_PID="__office_task__";
 function TasksPage({onNavigate}){
+  const [taskBoxRef,taskBoxW]=useElWidth();
   const { sharedProps, setSharedProps, contacts: CONTACTS, setContacts, flushContacts, teamMembers: TEAM_MEMBERS, currentUser: CURRENT_USER, automations, setAutomations, officeTasks, setOfficeTasks, flushOfficeTasks, setOfficeMessages, flushOffice, appSettings, setAppSettings } = useData();
   // Company/general tasks reuse the same task machinery via a virtual property id.
   const isOffice=(pid)=>pid===OFFICE_TASK_PID;
@@ -9464,7 +9480,7 @@ function TasksPage({onNavigate}){
   const dashTile=(icon,bg,n,label,color,target,onOpen)=>(
     <div key={label} onClick={()=>onOpen?onOpen():dashScrollTo(target)} style={{background:T.card,borderRadius:16,padding:isMobile?"12px 14px":"15px 18px",boxShadow:T.shadow,display:"flex",alignItems:"center",gap:12,cursor:"pointer",minWidth:0}}>
       <span style={{width:isMobile?34:40,height:isMobile?34:40,borderRadius:12,background:bg,display:"flex",alignItems:"center",justifyContent:"center",fontSize:isMobile?16:18,flexShrink:0}}>{icon}</span>
-      <span style={{minWidth:0}}><div style={{fontSize:isMobile?22:28,fontWeight:650,letterSpacing:"-0.025em",fontVariantNumeric:"tabular-nums",color:color||T.text,lineHeight:1.05}}>{n}</div><div style={{fontSize:10,fontWeight:600,color:"#8E8E93",letterSpacing:"0.08em",whiteSpace:"nowrap",marginTop:2}}>{label}</div></span>
+      <span style={{minWidth:0}}><div style={{fontSize:isMobile?22:28,fontWeight:650,letterSpacing:"-0.025em",fontVariantNumeric:"tabular-nums",color:color||T.text,lineHeight:1.05}}>{n}</div><div style={{fontSize:10,fontWeight:600,color:"#8E8E93",letterSpacing:"0.08em",lineHeight:1.25,overflowWrap:"break-word",marginTop:2}}>{label}</div></span>
     </div>
   );
   const dashTiles=()=>(
@@ -10251,14 +10267,15 @@ function TasksPage({onNavigate}){
                 const pKey=(a)=>a==="Company"?"":String(a||"");
                 const merged=[...rows.map(t=>({t,u:!!t.urgent,a:pKey(t.propAddr)})),...extRows.map(x=>({x,u:false,a:pKey(x.addr)}))];
                 if(!sheetDone)merged.sort((x,y)=>(y.u-x.u)||x.a.localeCompare(y.a,undefined,{numeric:true}));
-                const GRID=isMobile?"mobile":"22px minmax(0,1fr) 230px 150px 30px";
+                const tN=isMobile||(taskBoxW>0&&taskBoxW<640); // narrow column → phone-style rows
+                const GRID=tN?"mobile":"22px minmax(0,1fr) 230px 150px 30px";
                 const nUrg=rows.filter(t=>t.urgent&&!taskIsDone(t)).length;
                 const whoLabel=everyone?"Everyone":whoSel.map(w=>w==="me"?"My tasks":w==="unassigned"?"Unassigned":w.split(" ")[0]).join(" + ");
                 const capS=(on)=>({minHeight:34,padding:"0 13px",borderRadius:17,border:"none",background:on?T.text:"rgba(118,118,128,0.12)",color:on?"#fff":T.text,fontSize:13,fontWeight:600,cursor:"pointer",fontFamily:"inherit",display:"inline-flex",alignItems:"center",gap:6,whiteSpace:"nowrap"});
                 const segS=(on)=>({minHeight:30,padding:"0 13px",border:"none",borderRadius:15,background:on?T.card:"transparent",boxShadow:on?"0 1px 3px rgba(0,0,0,0.12)":"none",fontSize:13,fontWeight:600,color:on?T.text:"#3A3A3C",cursor:"pointer",fontFamily:"inherit"});
                 const toggleWho=(w)=>setSheetWhoSaved(prev=>{const cur=prev.length?prev:["me"];if(w==="everyone")return ["everyone"];const base0=cur.filter(x=>x!=="everyone");const n=base0.includes(w)?base0.filter(x=>x!==w):[...base0,w];return n.length?n:["me"];});
                 return(
-                  <div style={{maxWidth:isMobile?"none":980}}>
+                  <div ref={taskBoxRef} style={{maxWidth:isMobile?"none":980}}>
                     {isMobile&&<div style={{marginBottom:8}}>{viewSegEl(true)}</div>}
                     <div style={{display:"flex",gap:8,alignItems:"center",flexWrap:"wrap",marginBottom:12,position:"relative"}}>
                       {!isMobile&&viewSegEl(false)}
@@ -10311,14 +10328,14 @@ function TasksPage({onNavigate}){
                       );
                     })()}
                     <div style={{background:T.card,borderRadius:14,border:`1px solid ${T.border}`,overflow:"hidden",marginBottom:14}}>
-                      {!isMobile&&<div style={{display:"grid",gridTemplateColumns:GRID,columnGap:12,alignItems:"center",padding:"0 16px",height:34,fontSize:11.5,fontWeight:600,color:T.textSub}}>
+                      {!tN&&<div style={{display:"grid",gridTemplateColumns:GRID,columnGap:12,alignItems:"center",padding:"0 16px",height:34,fontSize:11.5,fontWeight:600,color:T.textSub}}>
                         <span/><span>Task <span style={{fontWeight:500,color:T.textTert}}>· {rows.length+extRows.length} {sheetDone?"done":"open"}{nUrg?` · ${nUrg} urgent`:""}</span></span><span>Property</span><span>Who</span><span/>
                       </div>}
-                      {rows.length+extRows.length===0&&<div style={{padding:"28px 16px",textAlign:"center",color:T.textTert,fontSize:13.5,borderTop:isMobile?"none":`1px solid ${T.border}`}}>{sheetDone?"Nothing completed yet.":"Nothing open — all caught up."}</div>}
+                      {rows.length+extRows.length===0&&<div style={{padding:"28px 16px",textAlign:"center",color:T.textTert,fontSize:13.5,borderTop:tN?"none":`1px solid ${T.border}`}}>{sheetDone?"Nothing completed yet.":"Nothing open — all caught up."}</div>}
                       {merged.map((it)=>{if(it.x){const r=it.x;return(
-                        <div key={"x"+r.t.id} onClick={()=>setExtChat({task:r.t,job:r.job})} style={isMobile?{display:"flex",alignItems:"center",gap:10,padding:"9px 14px",minHeight:58,borderTop:`1px solid ${T.border}`,background:"#FFF9EC",cursor:"pointer"}:{display:"grid",gridTemplateColumns:GRID,columnGap:12,alignItems:"center",padding:"0 16px",minHeight:44,borderTop:`1px solid ${T.border}`,background:"#FFF9EC",cursor:"pointer"}}>
+                        <div key={"x"+r.t.id} onClick={()=>setExtChat({task:r.t,job:r.job})} style={tN?{display:"flex",alignItems:"center",gap:10,padding:"9px 14px",minHeight:58,borderTop:`1px solid ${T.border}`,background:"#FFF9EC",cursor:"pointer"}:{display:"grid",gridTemplateColumns:GRID,columnGap:12,alignItems:"center",padding:"0 16px",minHeight:44,borderTop:`1px solid ${T.border}`,background:"#FFF9EC",cursor:"pointer"}}>
                           {(()=>{const xk="ext:"+r.t.id;const on=selectedKeys.has(xk);return(<button onClick={(e)=>{e.stopPropagation();setSelectedKeys(p=>{const n=new Set(p);n.has(xk)?n.delete(xk):n.add(xk);return n;});}} aria-label={on?"Unselect task":"Select task"} aria-pressed={on} style={{width:44,height:44,minWidth:44,minHeight:44,margin:-11,padding:0,border:"none",background:"transparent",display:"flex",alignItems:"center",justifyContent:"center",cursor:"pointer",flexShrink:0}}><span style={{width:22,height:22,borderRadius:"50%",boxSizing:"border-box",border:on?"none":"1.5px solid #C7C7CC",background:on?T.gold:"transparent",display:"flex",alignItems:"center",justifyContent:"center"}}>{on&&<svg width={12} height={12} viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 6.3l2.3 2.3 4.7-5" fill="none" stroke="#fff" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"/></svg>}</span></button>);})()}
-                          {isMobile?<div style={{flex:1,minWidth:0}}><div style={{fontSize:15,fontWeight:600,color:T.text,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{r.t.text}</div><div style={{fontSize:12.5,color:T.textSub,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{r.addr} · 👷 {ctrOrgName(r.job.orgId)}</div></div>:<>
+                          {tN?<div style={{flex:1,minWidth:0}}><div style={{fontSize:15,fontWeight:600,color:T.text,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{r.t.text}</div><div style={{fontSize:12.5,color:T.textSub,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{r.addr} · 👷 {ctrOrgName(r.job.orgId)}</div></div>:<>
                           <span style={{minWidth:0,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap",fontSize:13.5,color:T.text}}>{r.t.text}</span>
                           <span style={{minWidth:0,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap",fontSize:12.5,color:T.textSub}}>{r.addr}</span>
                           <span style={{minWidth:0,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap",fontSize:12.5,fontWeight:700,color:"#8a6d1f"}}>👷 {ctrOrgName(r.job.orgId)}</span>
@@ -23231,6 +23248,7 @@ export function GoldstoneShell(){
   },[shellIsAdmin]);
   const { displayName, role, isAdmin, isOwner, signOut, updateName, prefs, savePrefs, user } = useAuth();
   const isMobile = useIsMobile();
+  const midDesk = useIsMobile(1280); // tablets / iPhone Duo open: short date so the page title fits
   // 🤖 Auto email matcher — scans this user's inbox and pins matching chains
   // onto their properties (runs app-wide, not just on the Email page).
   useEmailAutoPin();
@@ -23913,7 +23931,7 @@ export function GoldstoneShell(){
               }}/>;
               return(<>
                 {!isMobile&&searchEl}
-                {!isMobile&&<div style={{fontSize:13,color:T.textSub,whiteSpace:"nowrap"}}>{new Date().toLocaleDateString("en-US",{weekday:"long",month:"long",day:"numeric",year:"numeric"})}</div>}
+                {!isMobile&&<div style={{fontSize:13,color:T.textSub,whiteSpace:"nowrap"}}>{new Date().toLocaleDateString("en-US",midDesk?{weekday:"short",month:"short",day:"numeric"}:{weekday:"long",month:"long",day:"numeric",year:"numeric"})}</div>}
                 <div style={{display:"flex",alignItems:"center",height:38,borderRadius:19,background:"rgba(118,118,128,0.08)",border:"1px solid rgba(0,0,0,0.05)",padding:"0 3px",flexShrink:0,minWidth:0}}>
                   {isMobile&&searchEl}
                   <PhoneTopButton/>

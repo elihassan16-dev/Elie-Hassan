@@ -13771,6 +13771,12 @@ function ProfileMenu({displayName,role,isAdmin,teamMembers,team,setUserMuted,set
                         <input type="checkbox" checked={muted} onChange={()=>setUserMuted&&setUserMuted(u.id,!muted)} style={{width:15,height:15,cursor:"pointer",accentColor:T.red}}/>
                         Mute everything for {nm.split(" ")[0]}
                       </label>
+                      {!isSelf&&<button onClick={async()=>{
+                          if(!window.confirm(`Remove ${nm}'s login?\n\nThey won't be able to sign in anymore. Their past messages and tasks keep their name.`))return;
+                          try{const r=await qbAuthFetch("/api/team/update-login",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({userId:u.id,remove:true})});
+                            const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||"Couldn't remove it.");
+                            window.location.reload();}catch(e){alert(e.message);}
+                        }} style={{alignSelf:"flex-start",minHeight:34,padding:"0 12px",borderRadius:17,border:`1px solid ${T.red}`,background:"#FFF0EF",color:T.red,fontSize:12,fontWeight:700,cursor:"pointer",fontFamily:"inherit"}}>🗑 Remove {nm.split(" ")[0]}'s login</button>}
                     </div>
                   )}
                   {smsFor===u.id&&(

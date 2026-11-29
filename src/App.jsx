@@ -60,7 +60,7 @@ function useIos26Tag() {
 }
 
 export default function Root() {
-  const { loading, session, isContractor, signOut } = useAuth();
+  const { loading, session, isContractor, isUnapproved, signOut } = useAuth();
   useIos26Tag();
   // New builds are picked up by src/autoUpdate.js — at launch, or when the
   // app comes back from the background. (A second checker here used to reload
@@ -75,6 +75,14 @@ export default function Root() {
   // Contractor logins get the simple portal — NOT the team app (and not the
   // DataProvider: database rules block them from team tables anyway).
   // 🔐 Face ID lock (only when the person turned it on, inside the phone app).
+  if (isUnapproved) return (
+    <div style={{ minHeight: "100vh", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 12, padding: 24, background: "#F2F2F7", fontFamily: "-apple-system,BlinkMacSystemFont,'SF Pro Text',sans-serif", textAlign: "center" }}>
+      <div style={{ fontSize: 40 }}>🔒</div>
+      <div style={{ fontSize: 18, fontWeight: 700, color: "#1C1C1E" }}>This login isn't set up</div>
+      <div style={{ fontSize: 14, color: "#6E6E73", maxWidth: 320, lineHeight: 1.45 }}>Goldstone Properties logins are created by the company. Ask Goldstone to add you.</div>
+      <button onClick={signOut} style={{ marginTop: 8, minHeight: 44, padding: "0 22px", borderRadius: 22, border: "none", background: "#B8973F", color: "#fff", fontWeight: 700, fontSize: 15, cursor: "pointer", fontFamily: "inherit" }}>Sign out</button>
+    </div>
+  );
   if (isContractor) return <FaceIdLock onSignOut={signOut} email={session.user?.email || ""}><ContractorPortal />{catcher}</FaceIdLock>;
   return (
     <FaceIdLock onSignOut={signOut} email={session.user?.email || ""}>

@@ -307,7 +307,8 @@ export function DataProvider({ children }) {
     // contractors get work through their portal jobs instead. They're kept
     // separately (name + org only) so EXTERNAL threads can tag them.
     if (!error && data) {
-      const t = data.filter((u) => u.role !== "contractor");
+      // Team = admin/member only — unapproved sign-ups never show up as teammates.
+      const t = data.filter((u) => u.role === "admin" || u.role === "member");
       setTeam(t); writeSnap("team", t);
       const c = data.filter((u) => u.role === "contractor").map((u) => ({ id: u.id, name: u.name || u.email, orgId: u.contractor_org_id }));
       setCtrUsers(c); writeSnap("ctr-users", c);

@@ -15,9 +15,10 @@ on:
     paths: ["ios/**", "capacitor.config.json", "native/**", ".github/workflows/ios-app.yml", ".github/scripts/**"]
 jobs:
   build:
-    # macos-26 = GitHub's newest Mac image with the newest Xcode — needed so iOS
-    # gives the app the full screen on new devices (iPhone Duo, Elie 11/29/26).
-    runs-on: macos-26
+    # xcode-27 = GitHub's Mac image with Xcode 27 / the iOS 27 SDK — needed so iOS
+    # gives the app the full screen on new devices (iPhone Duo, Elie 11/29/26),
+    # and Apple requires the iOS 27 SDK for uploads from April 2027.
+    runs-on: xcode-27
     timeout-minutes: 45
     env:
       HAS_KEYS: ${{ secrets.ASC_KEY_P8 != '' && 'yes' || 'no' }}

@@ -131,7 +131,8 @@ function BidBox({ job, onError, onSent }) {
 
 function useIsMobile(bp = 768) {
   const [m, setM] = useState(typeof window !== "undefined" ? window.innerWidth < bp : false);
-  useEffect(() => { const f = () => setM(window.innerWidth < bp); window.addEventListener("resize", f); return () => window.removeEventListener("resize", f); }, [bp]);
+  // Fold / unfold / rotate can report the old width at first — check again a moment later.
+  useEffect(() => { let ts = []; const c = () => setM(window.innerWidth < bp); const f = () => { c(); ts.forEach(clearTimeout); ts = [setTimeout(c, 250), setTimeout(c, 700)]; }; const vv = window.visualViewport; window.addEventListener("resize", f); window.addEventListener("orientationchange", f); if (vv) vv.addEventListener("resize", f); c(); return () => { ts.forEach(clearTimeout); window.removeEventListener("resize", f); window.removeEventListener("orientationchange", f); if (vv) vv.removeEventListener("resize", f); }; }, [bp]);
   return m;
 }
 

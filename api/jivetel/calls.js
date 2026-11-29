@@ -53,7 +53,7 @@ export default async function handler(req, res) {
         const cnt = {};
         (subs || []).forEach((s) => { cnt[s.user_id] = (cnt[s.user_id] || 0) + 1; });
         return res.status(200).json({
-          team: (users || []).filter((u) => u.role !== "contractor").map((u) => ({ name: u.name, muted: !!u.notify_muted, pushOff: !!(u.notify_channels && u.notify_channels.push === false), devices: cnt[u.id] || 0 })),
+          team: (users || []).filter((u) => u.role === "admin" || u.role === "member").map((u) => ({ name: u.name, muted: !!u.notify_muted, pushOff: !!(u.notify_channels && u.notify_channels.push === false), devices: cnt[u.id] || 0 })),
           recentAlerts: ((arow && arow.data && arow.data.log) || []).slice(-8).reverse(),
         });
       }

@@ -4,6 +4,8 @@
 import React from "react";
 import { createRoot } from "react-dom/client";
 import "../index.css";
+import { initDuoScale } from "../duoScale";
+initDuoScale();
 // Font candidates for preview A/B shots (self-hosted, harness-only imports —
 // the real app pulls in only the face Elie picks).
 import "@fontsource-variable/inter";

@@ -62,6 +62,7 @@ import { ShareInTeam } from "./shareIn";
 import { useAppBadge } from "./appBadge";
 import { buildXlsx } from "./xlsxWrite";
 import { saveMadeFile } from "./fileSave";
+import { duoPortrait, duoOn } from "./duoScale";
 
 // Reactively tracks whether we're on a phone-width screen (sidebar -> bottom tabs).
 // Phone layout below `breakpoint`. Folding / unfolding / rotating (iPhone Duo,
@@ -70,6 +71,7 @@ import { saveMadeFile } from "./fileSave";
 // media query + visualViewport and check again a moment later.
 function screenIsNarrow(breakpoint){
   if(typeof window==="undefined")return false;
+  if(duoPortrait())return true; // open iPhone Duo standing up → big-phone layout (src/duoScale.js)
   const w=Math.min(window.innerWidth||0,(document.documentElement&&document.documentElement.clientWidth)||window.innerWidth||0);
   return w<breakpoint;
 }
@@ -23295,7 +23297,7 @@ export function GoldstoneShell(){
   const isMobile = useIsMobile();
   const midDesk = useIsMobile(1280); // tablets / iPhone Duo open: short date so the page title fits
   const smallDesk = useIsMobile(1100); // iPhone Duo open sideways (~950pt): icon-only sidebar, no date
-  const rail = !isMobile && smallDesk;
+  const rail = !isMobile && (smallDesk || duoOn()); // open Duo sideways is ~1190 wide at 80% — keep the icon sidebar
   // 🤖 Auto email matcher — scans this user's inbox and pins matching chains
   // onto their properties (runs app-wide, not just on the Email page).
   useEmailAutoPin();

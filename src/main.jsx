@@ -7,6 +7,8 @@ import Root from "./App.jsx";
 import { ensureMsalReady, msalInstance, startMsalKeepAlive, finishMsalClaim } from "./onedrive/msal";
 import { startAutoUpdate } from "./autoUpdate";
 import { initNative } from "./native";
+import { initDuoScale } from "./duoScale";
+initDuoScale();
 
 // Catches render/runtime errors so a crash shows a readable message + Reload
 // instead of a blank white screen.

@@ -278,3 +278,7 @@ html.gs-ios26 .gs-topwrap {
 
 /* ••• pull-down menus (Files rows) */
 @keyframes gsMenuIn { from { opacity: 0; transform: scale(0.92); } to { opacity: 1; transform: scale(1); } }
+
+/* Dashboard side cards stacked in two flowing columns on narrow screens
+   (iPhone Duo open sideways, Elie 11/29/26) — no gaps between cards. */
+.gs-dash-side > * { break-inside: avoid; margin-bottom: 14px; }

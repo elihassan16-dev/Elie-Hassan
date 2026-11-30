@@ -3325,6 +3325,13 @@ function ShowingsPage(){
   const[txSel,setTxSel]=useState(null); // {phone,name,buyer,kind?,rowKey?,tmplOpts?}
   const[mDetTab,setMDetTab]=useState(()=>{try{const t=window.__showingsTarget;if(t&&t.tab==="rp")return "rp";}catch{/* no window */}return "sh";}); // property detail: sh | tx (phones) | rp 🎯 reverse prospecting
   const[shJump,setShJump]=useState(false); // tap the header address → jump popup (property page / BS / chat)
+  // 📐 Fit to the page (Elie 11/30/26 — iPhone Duo open sideways gives the page
+  // ~800pt): three columns only when there's room; otherwise Messages becomes a
+  // segment like on phones and a conversation opens in place with ‹ back.
+  const[shRef,shW]=useElWidth();
+  const tight=!isMobile&&shW>0&&shW<1100;
+  const narrowM=isMobile||tight;
+  useEffect(()=>{if(tight)setTxSel(null);},[mDetTab,tight]); // switching segments closes the in-place conversation
   useEffect(()=>{setTxSel(null);setMDetTab("sh");},[selId]);
   useEffect(()=>{qbAuthFetch("/api/showings/status").then(setStatus).catch(()=>setStatus({configured:false}));},[]);
   const load=useCallback((force)=>{setLoading(true);setError("");fetchShowingsShared(force).then(d=>setShowings(d.showings||[])).catch(e=>setError(e.message)).finally(()=>setLoading(false));},[]);
@@ -3422,6 +3429,17 @@ function ShowingsPage(){
     });
     return out.sort((a,b)=>showingLeadRank(a.lead)-showingLeadRank(b.lead)||b.ts-a.ts);
   })();
+  // The open conversation (right column, or in place of the showings when tight).
+  const threadEl=()=>(!sel||!txSel)?null:(<>
+            <div style={{padding:"10px 14px",background:T.card,borderBottom:`1px solid ${T.border}`,display:"flex",alignItems:"center",gap:8,flexShrink:0}}>
+              <button onClick={()=>setTxSel(null)} style={{display:"inline-flex",alignItems:"center",gap:4,padding:"6px 12px",borderRadius:100,background:"rgba(118,118,128,0.08)",border:"1px solid rgba(0,0,0,0.05)",color:T.gold,fontWeight:700,fontSize:12.5,cursor:"pointer",fontFamily:"inherit"}}>‹ {tight?"Back":"All messages"}</button>
+            </div>
+            <SmsThreadPane key={txSel.phone} inline phone={txSel.phone} name={txSel.name} sub={[txSel.buyer?"🛒 Buyer":"Agent",`🏠 ${String(sel.address).split(",")[0]}`].join(" · ")} initialKind={txSel.kind||null}
+              templates={showingTemplates(!!txSel.buyer,txSel.name,`${sel.address}${sel.city?`, ${sel.city}`:""}`,txSel.tmplOpts||null)}
+              sentStamps={txSel.rowKey?((sel.showingTexts||{})[txSel.rowKey]||{}):{}}
+              onClearStamp={(kind)=>{if(!txSel.rowKey)return;const cur={...((sel.showingTexts||{})[txSel.rowKey]||{})};delete cur[kind];onUpdate(sel.id,"showingTexts",{...(sel.showingTexts||{}),[txSel.rowKey]:cur});if(flushProps)setTimeout(flushProps,0);}}
+              onSent={(kind)=>{if(kind&&txSel.rowKey){onUpdate(sel.id,"showingTexts",{...(sel.showingTexts||{}),[txSel.rowKey]:{...((sel.showingTexts||{})[txSel.rowKey]||{}),[kind]:new Date().toISOString()}});if(flushProps)setTimeout(flushProps,0);}}}/>
+  </>);
   return(
     <div style={{display:"flex",flexDirection:"column",flex:1,overflow:"hidden"}}>
     <div style={{padding:"10px 14px",background:T.card,borderBottom:`1px solid ${T.border}`,flexShrink:0}}>
@@ -3440,9 +3458,9 @@ function ShowingsPage(){
          person's chat + full activity history on the right (Elie 9/1). */
       <AgentsCrmView sharedProps={sharedProps} showings={showings} isMobile={isMobile} hotOnly/>
     ):(
-    <div style={{display:"flex",flex:1,overflow:"hidden"}}>
+    <div ref={shRef} style={{display:"flex",flex:1,overflow:"hidden"}}>
       {/* Left: property list */}
-      <div style={{width:isMobile?"100%":340,flexShrink:0,display:isMobile&&sel?"none":"flex",flexDirection:"column",borderRight:isMobile?"none":`1px solid ${T.border}`,background:T.card,overflow:"hidden"}}>
+      <div style={{width:isMobile?"100%":tight?270:340,flexShrink:0,display:isMobile&&sel?"none":"flex",flexDirection:"column",borderRight:isMobile?"none":`1px solid ${T.border}`,background:T.card,overflow:"hidden"}}>
         <div style={{padding:"14px 14px 10px",borderBottom:`1px solid ${T.border}`}}>
           <div style={{display:"flex",alignItems:"center",gap:8,marginBottom:10}}>
             <div style={{minWidth:0,flex:1}}>
@@ -3569,19 +3587,21 @@ function ShowingsPage(){
                   desktop shows texts in their own column) and 🎯 reverse
                   prospecting (Elie 10/27/26). */}
               <div style={{padding:"8px 12px",background:T.card,borderBottom:`1px solid ${T.border}`,flexShrink:0}}>
-                  <div style={{...SEG_WRAP,width:"100%",display:"flex",boxSizing:"border-box",...(isMobile?{}:{maxWidth:420})}}>
-                    <button onClick={()=>setMDetTab("sh")} style={{...segTab(mDetTab==="sh"||(!isMobile&&mDetTab==="tx")),flex:1,fontSize:12.5,...(mDetTab==="sh"||(!isMobile&&mDetTab==="tx")?{color:T.gold}:{})}}>📅 Showings</button>
-                    {isMobile&&smsPageOn&&(<>
+                  <div style={{...SEG_WRAP,width:"100%",display:"flex",boxSizing:"border-box",...(isMobile?{}:{maxWidth:tight?480:420})}}>
+                    <button onClick={()=>setMDetTab("sh")} style={{...segTab(mDetTab==="sh"||(!narrowM&&mDetTab==="tx")),flex:1,fontSize:12.5,...(mDetTab==="sh"||(!narrowM&&mDetTab==="tx")?{color:T.gold}:{})}}>📅 Showings</button>
+                    {narrowM&&smsPageOn&&(<>
                     <button onClick={()=>setMDetTab("tx")} style={{...segTab(mDetTab==="tx"),flex:1,fontSize:12.5,...(mDetTab==="tx"?{color:T.gold}:{})}}>💬 Messages{(()=>{const u=propTxUnread(sel);return u>0?<span style={{marginLeft:5,display:"inline-flex",minWidth:16,height:16,padding:"0 4px",borderRadius:8,background:T.red,color:"#fff",fontSize:9.5,fontWeight:800,alignItems:"center",justifyContent:"center",boxSizing:"border-box"}}>{u}</span>:null;})()}</button>
                     </>)}
                     <button onClick={()=>setMDetTab("rp")} style={{...segTab(mDetTab==="rp"),flex:1,fontSize:12.5,...(mDetTab==="rp"?{color:T.gold}:{})}}>🎯 Reverse{rpCount(sel)?` (${rpCount(sel)})`:""}</button>
                   </div>
               </div>
-              {mDetTab==="rp"?(
+              {tight&&txSel?(
+                <div style={{flex:1,display:"flex",flexDirection:"column",overflow:"hidden",minHeight:0}}>{threadEl()}</div>
+              ):mDetTab==="rp"?(
                 <div style={{flex:1,overflowY:"auto"}}>
                   <ReversePane key={sel.id} property={sel} showings={all} propShowings={matchedShowings(all,sel)} onUpdate={onUpdate} flush={flushProps} classify={classifySug} onOpenSms={(o)=>setTxSel({phone:o.phone,name:o.name,buyer:false})}/>
                 </div>
-              ):isMobile&&mDetTab==="tx"&&smsPageOn?(
+              ):narrowM&&mDetTab==="tx"&&smsPageOn?(
                 <div style={{flex:1,overflowY:"auto"}}>
                   <PropertyTextsList key={sel.id} property={sel} showings={all} onOpen={r=>setTxSel({phone:r.phone,name:r.name,buyer:r.buyer})} onCampaign={()=>{try{window.__campTarget={prop:sel.address};}catch{/* no window */}setTxSel(null);setView("agents");}}/>
                 </div>
@@ -3604,17 +3624,9 @@ function ShowingsPage(){
       </div>
       {/* Right: 💬 every text about the selected property — tap one and the
           conversation opens in place, showings stay on screen beside it. */}
-      {!isMobile&&sel&&smsPageOn&&(
+      {!narrowM&&sel&&smsPageOn&&(
         <div style={{width:"clamp(300px, 32%, 430px)",flexShrink:0,borderLeft:`1px solid ${T.border}`,display:"flex",flexDirection:"column",overflow:"hidden",background:T.bg}}>
-          {txSel?(<>
-            <div style={{padding:"10px 14px",background:T.card,borderBottom:`1px solid ${T.border}`,display:"flex",alignItems:"center",gap:8,flexShrink:0}}>
-              <button onClick={()=>setTxSel(null)} style={{display:"inline-flex",alignItems:"center",gap:4,padding:"6px 12px",borderRadius:100,background:"rgba(118,118,128,0.08)",border:"1px solid rgba(0,0,0,0.05)",color:T.gold,fontWeight:700,fontSize:12.5,cursor:"pointer",fontFamily:"inherit"}}>‹ All messages</button>
-            </div>
-            <SmsThreadPane key={txSel.phone} inline phone={txSel.phone} name={txSel.name} sub={[txSel.buyer?"🛒 Buyer":"Agent",`🏠 ${String(sel.address).split(",")[0]}`].join(" · ")} initialKind={txSel.kind||null}
-              templates={showingTemplates(!!txSel.buyer,txSel.name,`${sel.address}${sel.city?`, ${sel.city}`:""}`,txSel.tmplOpts||null)}
-              sentStamps={txSel.rowKey?((sel.showingTexts||{})[txSel.rowKey]||{}):{}}
-              onClearStamp={(kind)=>{if(!txSel.rowKey)return;const cur={...((sel.showingTexts||{})[txSel.rowKey]||{})};delete cur[kind];onUpdate(sel.id,"showingTexts",{...(sel.showingTexts||{}),[txSel.rowKey]:cur});if(flushProps)setTimeout(flushProps,0);}}
-              onSent={(kind)=>{if(kind&&txSel.rowKey){onUpdate(sel.id,"showingTexts",{...(sel.showingTexts||{}),[txSel.rowKey]:{...((sel.showingTexts||{})[txSel.rowKey]||{}),[kind]:new Date().toISOString()}});if(flushProps)setTimeout(flushProps,0);}}}/>
+          {txSel?(<>{threadEl()}
           </>):mDetTab==="rp"?(<>
             <div style={{padding:"12px 16px 10px",background:T.card,borderBottom:`1px solid ${T.border}`,flexShrink:0}}>
               <div style={{fontSize:14.5,fontWeight:700,color:T.text}}>🎯 Reverse-prospecting texts</div>
@@ -4198,7 +4210,7 @@ function RentalPortfolioPage(){
   const shell=(content)=>isMobile
     ?<>{content}{addModal}</>
     :<div style={{flex:1,display:"flex",minHeight:0,background:T.bg}}>
-      <div style={{width:300,flexShrink:0,borderRight:`1px solid ${T.border}`,overflowY:"auto"}}>{sidebar}</div>
+      <div style={{width:"clamp(250px, 28%, 300px)",flexShrink:0,borderRight:`1px solid ${T.border}`,overflowY:"auto"}}>{sidebar}</div>
       <div style={{flex:1,minWidth:0,display:"flex",flexDirection:"column",minHeight:0}}>{content}</div>
       {addModal}
     </div>;
@@ -6507,6 +6519,8 @@ function PropDetail({property,onUpdate,onArchive,onOpenChat}){
   // No QuickBooks file exists until the property is bought, so hide the QB tab while Under Contract.
   const showQB=property.status!=="Under Contract";
   const tabs=useMemo(()=>PTABS.filter(t=>t!=="QuickBooks"||showQB),[showQB]);
+  const[pdRef,pdW]=useElWidth(); // 📐 narrow page (iPhone Duo sideways): tabs fill the row, short labels
+  const pdTight=!isMobile&&pdW>0&&pdW<760;
   useEffect(()=>{ if(!tabs.includes(tab)) setTab("Financial Overview"); },[tabs,tab]);
   const sc=SC[property.status]||{color:"#64748B",bg:"#F1F5F9"};
   const upP=(k,v)=>onUpdate(property.id,"propertyInfo",{...property.propertyInfo,[k]:v});
@@ -6550,8 +6564,8 @@ function PropDetail({property,onUpdate,onArchive,onOpenChat}){
             squeezed to ~50px between the icon capsule and Archive, wrapping
             one word per line); the icons + Archive wrap onto the next row. */}
         <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:"8px 12px",marginBottom:10,flexWrap:"wrap"}}>
-          <div style={{display:"flex",alignItems:"center",gap:9,minWidth:0,flex:isMobile?"1 1 100%":"1 1 auto"}}>
-            <div onClick={()=>setJumpNav(true)} title="Jump to this property's Showings, Balance Sheet or chat" style={{fontSize:isMobile?17:20,fontWeight:700,color:T.text,letterSpacing:"-0.3px",overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap",minWidth:0,flex:isMobile?"1 1 auto":"0 1 auto",cursor:"pointer"}}>{full}<span style={{color:"#C7C7CC",fontWeight:600,marginLeft:5}}>›</span></div>
+          <div style={{display:"flex",alignItems:"center",gap:9,minWidth:0,flex:isMobile?"1 1 100%":"1 1 0"}}>
+            <div onClick={()=>setJumpNav(true)} title="Jump to this property's Showings, Balance Sheet or chat" style={{fontSize:isMobile?17:20,fontWeight:700,color:T.text,letterSpacing:"-0.3px",overflow:"hidden",textOverflow:"ellipsis",...(isMobile?{whiteSpace:"nowrap"}:{display:"-webkit-box",WebkitLineClamp:2,WebkitBoxOrient:"vertical",whiteSpace:"normal",lineHeight:1.2}),minWidth:0,flex:isMobile?"1 1 auto":"0 1 auto",cursor:"pointer"}}>{full}<span style={{color:"#C7C7CC",fontWeight:600,marginLeft:5}}>›</span></div>
             {!isMobile&&iconCaps()}
           </div>
           {isMobile&&iconCaps()}
@@ -6578,10 +6592,10 @@ function PropDetail({property,onUpdate,onArchive,onOpenChat}){
               onUpdate(property.id,"statusGates",{...(property.statusGates||{}),[to]:{answers,note,at:new Date().toISOString()}});
             }}/>
         </div>
-        <div style={{...SEG_WRAP,width:"auto"}}>
+        <div ref={pdRef} style={{...SEG_WRAP,width:pdTight?"100%":"auto",boxSizing:"border-box"}}>
           {tabs.map(t=>(
-            <button key={t} onClick={()=>setTab(t)} style={segTab(tab===t)}>
-              {t}
+            <button key={t} onClick={()=>setTab(t)} style={{...segTab(tab===t),...(pdTight?{flex:"1 1 auto",padding:"7px 8px",fontSize:12.5}:{})}}>
+              {pdTight&&t==="Financial Overview"?"Financials":t}
             </button>
           ))}
         </div>
@@ -6833,7 +6847,7 @@ function PropertiesPage({sharedProps,setSharedProps,initialSelId,onNavConsumed,o
   const iS={width:"100%",padding:"10px 12px",borderRadius:T.radiusSm,background:T.bg,border:`1px solid ${T.border}`,color:T.text,fontSize:14,outline:"none",boxSizing:"border-box",fontFamily:"inherit"};
   return(
     <div style={{display:"flex",flex:1,overflow:"hidden"}}>
-      <div style={{width:isMobile?"100%":276,flexShrink:0,display:isMobile&&sel?"none":"flex",flexDirection:"column",borderRight:isMobile?"none":`1px solid ${T.border}`,background:T.card,overflow:"hidden"}}>
+      <div style={{width:isMobile?"100%":"clamp(236px, 26%, 276px)",flexShrink:0,display:isMobile&&sel?"none":"flex",flexDirection:"column",borderRight:isMobile?"none":`1px solid ${T.border}`,background:T.card,overflow:"hidden"}}>
         <div style={{padding:"14px 14px 10px",borderBottom:`1px solid ${T.border}`}}>
           <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:10}}>
             <div><div style={{fontWeight:700,fontSize:15,color:T.text}}>Properties</div><div style={{fontSize:11,color:T.textSub,marginTop:1}}>{viewStatuses.size>0?`${sorted.length} shown · ${props.length} total`:`${props.length} total`}</div></div>
@@ -7231,7 +7245,7 @@ function NewLeadsPage(){
   const iS={width:"100%",padding:"10px 12px",borderRadius:T.radiusSm,background:T.bg,border:`1px solid ${T.border}`,color:T.text,fontSize:14,outline:"none",boxSizing:"border-box",fontFamily:"inherit"};
   return(
     <div style={{display:"flex",flex:1,overflow:"hidden"}}>
-      <div style={{width:isMobile?"100%":276,flexShrink:0,display:isMobile&&sel?"none":"flex",flexDirection:"column",borderRight:isMobile?"none":`1px solid ${T.border}`,background:T.card,overflow:"hidden"}}>
+      <div style={{width:isMobile?"100%":"clamp(236px, 26%, 276px)",flexShrink:0,display:isMobile&&sel?"none":"flex",flexDirection:"column",borderRight:isMobile?"none":`1px solid ${T.border}`,background:T.card,overflow:"hidden"}}>
         <div style={{padding:"14px 14px 10px",borderBottom:`1px solid ${T.border}`}}>
           <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:10}}>
             <div><div style={{fontWeight:700,fontSize:15,color:T.text}}>New Leads</div><div style={{fontSize:11,color:T.textSub,marginTop:1}}>{leads.length} leads</div></div>
@@ -7551,7 +7565,7 @@ function PortfolioPage({sharedProps,setSharedProps,onNavigate}){
   );
 
   return(
-    <div style={{flex:1,overflowY:"auto",padding:isMobile?"14px 12px":"28px 32px",background:T.bg,position:"relative"}}>
+    <div style={{flex:1,overflowY:"auto",padding:isMobile?"14px 12px":"clamp(16px, 2.4vw, 28px) clamp(16px, 2.8vw, 32px)",background:T.bg,position:"relative"}}>
 
       {/* ── Portfolio hero — the two numbers that matter, first ── */}
       {(()=>{
@@ -7578,7 +7592,7 @@ function PortfolioPage({sharedProps,setSharedProps,onNavigate}){
         </div>);})()}
 
       {/* ── Status breakdown — tappable stat cards, color kept to the dot ── */}
-      <div style={{display:"grid",gridTemplateColumns:isMobile?"1fr 1fr":`repeat(${Math.max(byStatus.length,1)},1fr)`,gap:isMobile?8:10,margin:"12px 0 18px"}}>
+      <div style={{display:"grid",gridTemplateColumns:isMobile?"1fr 1fr":`repeat(auto-fit, minmax(${byStatus.length>4?165:190}px, 1fr))`,gap:isMobile?8:10,margin:"12px 0 18px"}}>
         {byStatus.map(({st,count,profit,skipped})=>{
           const sc=STATUS_COLORS[st]||{bg:T.goldLight,badge:T.gold};
           return(
@@ -7588,7 +7602,7 @@ function PortfolioPage({sharedProps,setSharedProps,onNavigate}){
                 <span style={{width:7,height:7,borderRadius:4,background:sc.badge,flexShrink:0}}/>
                 <span style={{fontSize:12,fontWeight:650,color:T.textSub,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{st}</span>
               </div>
-              <div style={{fontSize:isMobile?17:20,fontWeight:750,letterSpacing:"-0.01em",color:profit<0?T.red:T.text,fontVariantNumeric:"tabular-nums"}}>{fmtD(profit)}</div>
+              <div style={{fontSize:isMobile?17:20,fontWeight:750,letterSpacing:"-0.01em",color:profit<0?T.red:T.text,fontVariantNumeric:"tabular-nums",whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{fmtD(profit)}</div>
               <div style={{fontSize:11,color:T.textTert,marginTop:2}}>{count} active{skipped>0?` · ${skipped} not counted`:""}{finChev}</div>
             </div>
           );
@@ -7728,7 +7742,7 @@ function PortfolioPage({sharedProps,setSharedProps,onNavigate}){
                 const autoFunded=p.status!=="Under Contract";
                 return(
                   <tr key={p.id} style={{cursor:"default"}} onMouseEnter={e=>e.currentTarget.style.background="#FAFAFA"} onMouseLeave={e=>e.currentTarget.style.background="transparent"}>
-                    <td style={{...tdS}}><span onClick={()=>onNavigate&&onNavigate(p.id)} style={{color:T.text,cursor:"pointer",fontWeight:600}}>{addr}{finChev}</span>{unreadByProp[p.id]>0&&<span style={{marginLeft:8}}>{emailBadge(p.id)}</span>}</td>
+                    <td style={{...tdS,minWidth:150}}><span onClick={()=>onNavigate&&onNavigate(p.id)} style={{color:T.text,cursor:"pointer",fontWeight:600}}>{p.address}{finChev}</span>{unreadByProp[p.id]>0&&<span style={{marginLeft:8}}>{emailBadge(p.id)}</span>}{(p.city||p.zip)&&<div style={{fontSize:12,color:T.textSub,fontWeight:400,marginTop:2}}>{[p.city,p.zip].filter(Boolean).join(" ")}</div>}</td>
                     <td style={{...tdS,textAlign:"center"}}>
                       <StatusPicker value={p.status} size="sm" property={p} onChange={v=>setSharedProps(prev=>prev.map(x=>x.id===p.id?{...x,status:v}:x))}
                         onGateSave={(to,answers,note,fieldValues)=>setSharedProps(prev=>prev.map(x=>{
@@ -16380,6 +16394,7 @@ function FinDealMoney({bsProps,accounts,spend,updateProp,canEdit,holdbackOf,onCl
   // New: qbConstrIds (accounts tagged 🔨 construction), dmReserveMode
   // ("all" | "custom") + dmReserveAmt for the left-in-the-pot choice.
   const[selId,setSelId]=useState(initialSelId);
+  const[bsRef,bsW]=useElWidth(); // 📐 narrower deal list when the page is tight (iPhone Duo sideways)
   const {txnsFresh}=useQB(); // bumped by ↻ - the lists below re-pull live when it moves
   const liveQ=()=>txnsFresh&&Date.now()-txnsFresh<120000?"&fresh=1":"";
   const[bsJump,setBsJump]=useState(null); // tap the BS title → jump to this property's page/showings/chat
@@ -16988,7 +17003,7 @@ function FinDealMoney({bsProps,accounts,spend,updateProp,canEdit,holdbackOf,onCl
           </div>
           {canEdit&&<button onClick={()=>{setSetupOpen(true);setSetupStep(null);}} style={{flexShrink:0,fontSize:12,fontWeight:700,color:"#5A6472",background:"#fff",border:"1px solid #E2E2E8",borderRadius:10,padding:"7px 13px",cursor:"pointer",fontFamily:"inherit"}}>⚙ Deal setup</button>}
         </div>
-        <div style={{display:"grid",gridTemplateColumns:isMobile?"1fr":"1fr 1fr 1fr",gap:14}}>
+        <div style={{display:"grid",gridTemplateColumns:isMobile?"1fr":"repeat(auto-fit,minmax(210px,1fr))",gap:14}}>
           {c.upfront?(
             <button onClick={()=>setDetailPop("constr")} style={cardS}>
               <div style={hdS}><span style={lbS}>💼 FUNDS LEFT</span>{openTag}</div>
@@ -17505,11 +17520,11 @@ function FinDealMoney({bsProps,accounts,spend,updateProp,canEdit,holdbackOf,onCl
   if(inline){
     const selP=(selId!=null?bsProps.find(p=>p.id===selId):null)||(!isMobile?bsProps[0]:null)||null;
     return(
-      <div style={{display:"flex",flex:1,overflow:"hidden"}}>
-        <div style={{width:isMobile?"100%":330,flexShrink:0,display:isMobile&&selP?"none":"flex",flexDirection:"column",borderRight:isMobile?"none":`1px solid ${T.border}`,background:T.card,overflow:"hidden"}}>
+      <div ref={bsRef} style={{display:"flex",flex:1,overflow:"hidden"}}>
+        <div style={{width:isMobile?"100%":(bsW>0&&bsW<1000)?280:330,flexShrink:0,display:isMobile&&selP?"none":"flex",flexDirection:"column",borderRight:isMobile?"none":`1px solid ${T.border}`,background:T.card,overflow:"hidden"}}>
           <div style={{padding:"13px 14px 10px",borderBottom:`1px solid ${T.border}`}}>
-            <div style={{display:"flex",alignItems:"center",gap:6}}>
-              <div style={{fontWeight:800,fontSize:15,color:T.text,flex:1,minWidth:0}}>Property Balance Sheet</div>
+            <div style={{display:"flex",alignItems:"center",gap:6,flexWrap:"wrap"}}>
+              <div style={{fontWeight:800,fontSize:15,color:T.text,flex:"1 0 auto",minWidth:0}}>Property Balance Sheet</div>
               {canEdit&&<div style={CAPS_ROW}>
                 <button onClick={()=>setDsOpen(true)} title="🏦 Debt service — covered or short, borrow in one tap" style={capsSeg()}>🏦{dsShortCount>0&&<span style={{position:"absolute",top:0,right:0,minWidth:15,height:15,borderRadius:8,background:T.red,color:"#fff",fontSize:10,fontWeight:800,display:"flex",alignItems:"center",justifyContent:"center",padding:"0 4px",boxSizing:"border-box"}}>{dsShortCount}</span>}</button>
                 <button onClick={()=>setDrawIn({propId:(selP&&selP.id)||"",amt:""})} title="💸 Bank sent a draw — the reimburse/transfer split" style={capsSeg()}>💸</button>
@@ -20706,6 +20721,11 @@ function FunderSendSheet({funder,mode="email",buildFile,onStatementPrint,onSaveE
 const FIN_TABS=[["loc","Line of Credits"],["bs","Property BS Report"],["bank","Bank Reconciliation"],["find","🔍 Find a Transaction"],["reports","Report Center"],["sold","🏷 Sold Properties"],["docs","Document Creator"]];
 const FIN_TAB_SHORT={loc:"Line of Credits",bs:"Property BS",bank:"Bank Recon",find:"Find",reports:"Reports",sold:"Sold",docs:"Documents"};
 function FinancialSectionPage({onNavigate,canEdit=true}){
+  // 📐 Fit to the page (Elie 11/30/26, iPhone Duo sideways): when the page is
+  // too narrow for all 7 tabs they'd scroll and cut off mid-word — show the
+  // first 4 plus "More ▾" instead, like phones do with 3.
+  const[finRef,finW]=useElWidth();
+  const finTight=finW>0&&finW<1080;
   const { funders, setFunders:rawSetFunders, flushFunders, draws, setDraws:rawSetDraws, flushDraws, sharedProps, setSharedProps, flushProps, setOfficeTasks, flushOfficeTasks, teamMembers, currentUser, bankAccounts, setBankAccounts, flushBank } = useData();
   // View-only members: block every write path (setters become no-ops).
   const setFunders = canEdit ? rawSetFunders : ()=>{};
@@ -21042,7 +21062,7 @@ function FinancialSectionPage({onNavigate,canEdit=true}){
   };
 
   return(
-    <div style={{flex:1,display:"flex",flexDirection:"column",overflow:"hidden",background:T.bg}}>
+    <div ref={finRef} style={{flex:1,display:"flex",flexDirection:"column",overflow:"hidden",background:T.bg}}>
       {canEdit&&<AutoFloatSync/>}
       {funderModal&&<FinFunderModal funder={funderModal.id?funderModal:null} onSave={(f)=>funderModal.id?updateFunder(f):addFunder(f)} onClose={()=>setFunderModal(null)}/>}
       {emailFor&&<FunderSendSheet funder={emailFor.f} mode={emailFor.mode} buildFile={(o)=>o&&o.kind==="register"?registerFile(emailFor.f,o):statementFile(emailFor.f)} onStatementPrint={emailFor.mode==="pdf"?()=>generateReport(emailFor.f):null} onSaveEmail={canEdit?(email)=>updateFunder({...emailFor.f,email}):null} onClose={()=>setEmailFor(null)}/>}
@@ -21083,7 +21103,7 @@ function FinancialSectionPage({onNavigate,canEdit=true}){
           {k:"fund",label:"Funding",sub:"His money into a property",icon:"🏠",run:()=>setDrawModal({defaultFunderId:f.id})},
           {k:"wire",label:"Wire / entry",sub:"Wire in, interest paid out, adjustment",icon:"💵",run:()=>setLedgerModal(true)},
           {k:"imp",label:"Import register",sub:"From a CSV file",icon:"⇪",run:()=>setRegisterImport(true)},
-        ]:ddMenu.k==="tabs"?FIN_TABS.slice(3).map(([k,l])=>({k,label:l,icon:subTab===k?"✓":"",run:()=>goTab(k)})):[];
+        ]:ddMenu.k==="tabs"||ddMenu.k==="tabs4"?FIN_TABS.slice(ddMenu.k==="tabs4"?4:3).map(([k,l])=>({k,label:l,icon:subTab===k?"✓":"",run:()=>goTab(k)})):[];
         return <DotsMenu r={ddMenu.r} rows={rows} onClose={close}/>;})()}
       {drawModal&&<FinDrawModal draw={drawModal.id?drawModal:null} defaultFunderId={drawModal.defaultFunderId} funders={list} properties={sharedProps} onSave={saveDraw} onClose={()=>setDrawModal(null)}/>}
 
@@ -21103,11 +21123,14 @@ function FinancialSectionPage({onNavigate,canEdit=true}){
             was removed at Elie's request — the tabs themselves are the nav.) */}
         <div style={{marginTop:12}}>
           <div style={isMobile?{...SEG_WRAP,width:"100%",overflowX:"hidden"}:SEG_WRAP}>
-            {(isMobile?FIN_TABS.slice(0,3).map(([k,l])=>[k,FIN_TAB_SHORT[k]||l]):FIN_TABS).map(([k,l])=>(
+            {(isMobile?FIN_TABS.slice(0,3).map(([k,l])=>[k,FIN_TAB_SHORT[k]||l]):finTight?FIN_TABS.slice(0,4):FIN_TABS).map(([k,l])=>(
               <button key={k} onClick={()=>goTab(k)} style={{...segTab(subTab===k),fontSize:isMobile?12:12.5,...(isMobile?{flex:1,minWidth:0,padding:"8px 4px"}:{}),...(subTab===k?{color:T.gold}:{})}}>{l}</button>
             ))}
             {isMobile&&(()=>{const cur=FIN_TABS.slice(3).find(([k])=>k===subTab);return(
               <button onClick={openDd("tabs")} style={{...segTab(!!cur),fontSize:12,flex:1,minWidth:0,padding:"8px 4px",whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis",...(cur?{color:T.gold}:{})}}>{cur?(FIN_TAB_SHORT[cur[0]]||cur[1]):"More"} ▾</button>
+            );})()}
+            {!isMobile&&finTight&&(()=>{const cur=FIN_TABS.slice(4).find(([k])=>k===subTab);return(
+              <button onClick={openDd("tabs4")} style={{...segTab(!!cur),fontSize:12.5,...(cur?{color:T.gold}:{})}}>{cur?cur[1]:"More"} ▾</button>
             );})()}
           </div>
         </div>
@@ -21115,7 +21138,7 @@ function FinancialSectionPage({onNavigate,canEdit=true}){
 
       {subTab==="loc"&&<>
         <div style={{background:T.card,borderBottom:`1px solid ${T.border}`,padding:isMobile?"10px 14px":"12px 24px",flexShrink:0}}>
-          <div style={{display:"grid",gridTemplateColumns:isMobile?"1fr 1fr":"repeat(4,1fr)",gap:8}}>
+          <div style={{display:"grid",gridTemplateColumns:isMobile?"1fr 1fr":"repeat(auto-fit,minmax(170px,1fr))",gap:8}}>
             {stat("Total Capital",totals.capital)}
             {stat("Deployed",totals.deployed,T.blue)}
             {stat("Available",totals.available,totals.available<0?T.red:GREEN_TXT)}
@@ -22389,6 +22412,11 @@ function PropertyEmails({property,onUpdate,isMobile}){
   const chats=chatsAll.filter(c=>(mailFilter==="all"||(mailFilter==="mine"?c.mine:c.cat===mailFilter))
     &&(!lq||[c.title,c.auto,...c.items.map(x=>`${x.p.subject} ${x.p.from} ${x.p.fromAddr} ${x.p.preview}`)].join(" ").toLowerCase().includes(lq)));
   const chat=chatsAll.find(c=>c.k===chatKey)||null;
+  // 📐 Fit to the page (Elie 11/30/26 — iPhone Duo sideways squeezed the chat
+  // to a sliver): when the tab is narrow, the list and the open chat take
+  // turns in the box, like a phone, with ‹ back.
+  const[emRef,emW]=useElWidth();
+  const stackE=!isMobile&&emW>0&&emW<780;
   // Computers open the newest chat right away (phones start on the list).
   useEffect(()=>{if(!isMobile&&!chat&&chats.length)setChatKey(chats[0].k);},[isMobile,chats.length,!!chat]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -22589,7 +22617,7 @@ function PropertyEmails({property,onUpdate,isMobile}){
   const chatPane=chat&&(
     <div style={{display:"flex",flexDirection:"column",minHeight:0,height:"100%",background:"#fff"}}>
       <div style={{padding:isMobile?"max(10px,env(safe-area-inset-top)) 12px 10px":"10px 16px",minHeight:60,boxSizing:"border-box",borderBottom:"1px solid rgba(0,0,0,0.08)",display:"flex",alignItems:"center",gap:10,flexShrink:0,background:"#fff"}}>
-        {isMobile&&<button onClick={()=>setChatKey(null)} style={{background:"none",border:"none",color:T.gold,fontSize:24,fontWeight:600,cursor:"pointer",padding:"0 6px 0 0",minHeight:44,lineHeight:1}}>‹</button>}
+        {(isMobile||stackE)&&<button onClick={()=>setChatKey(null)} aria-label="Back to the chats" style={{background:"none",border:"none",color:T.gold,fontSize:24,fontWeight:600,cursor:"pointer",padding:"0 6px 0 0",minHeight:44,lineHeight:1}}>‹</button>}
         {avatar(chat,isMobile?34:34)}
         <div style={{flex:1,minWidth:0}}>
           {renaming!=null
@@ -22674,9 +22702,13 @@ function PropertyEmails({property,onUpdate,isMobile}){
   );
 
   return(
-    <div style={{padding:isMobile?"14px":"16px 20px"}}>
+    <div ref={emRef} style={{padding:isMobile?"14px":stackE?"12px 14px":"16px 20px"}}>
       {isMobile
         ? listPane
+        : stackE
+        ? <div style={{display:"flex",flexDirection:"column",height:"calc(100vh - 210px)",minHeight:380,background:"#fff",borderRadius:T.radius,boxShadow:T.shadow,border:"1px solid rgba(0,0,0,0.06)",overflow:"hidden"}}>
+            <div style={{flex:1,minWidth:0,minHeight:0}}>{chatPane||listPane}</div>
+          </div>
         : <div style={{display:"flex",height:"calc(100vh - 230px)",minHeight:520,background:"#fff",borderRadius:T.radius,boxShadow:T.shadow,border:"1px solid rgba(0,0,0,0.06)",overflow:"hidden"}}>
             <div style={{width:300,flexShrink:0,minHeight:0}}>{listPane}</div>
             <div style={{flex:1,minWidth:0,minHeight:0}}>{chatPane||<div style={{height:"100%",display:"flex",alignItems:"center",justifyContent:"center",color:T.textTert,fontSize:14,background:"#F5F5F7"}}>{pinned.length?"Pick a chat":"Pin an email to start"}</div>}</div>

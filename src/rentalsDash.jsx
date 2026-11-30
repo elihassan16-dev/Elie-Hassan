@@ -8,7 +8,7 @@
 // sortable Compare-properties table. Phones: the list is its own screen.
 // Numbers come from rentalsPL.jsx's engine (Platinum transactions, else the
 // rental's monthly ledger).
-import { Fragment, useEffect, useMemo, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { T } from "./theme";
 import { Sheet } from "./platinum";
 import { rentalMonthPL, portfolioMonth, ymNow, addMonths, monthsBetween, mLabel, GroupBars, sortIncome, rentCatsFor, pinParts } from "./rentalsPL";
@@ -147,7 +147,25 @@ export function RentalsSidebar({ rentals, ctx, period, selId, onSelect, onAdd, i
 }
 
 // ── right: the dashboard ──
+// 📐 This dashboard's own width (Elie 11/30/26 — iPhone Duo sideways gave it
+// ~550pt and the 4 key numbers ran into each other): narrow = 2×2 numbers,
+// chart and "where the money went" stacked, chart drawn at its real width.
+function useBoxWidth() {
+  const [w, setW] = useState(0);
+  const ro = useRef(null);
+  const ref = useCallback((el) => {
+    if (ro.current) { ro.current.disconnect(); ro.current = null; }
+    if (el && typeof ResizeObserver !== "undefined") {
+      const o = new ResizeObserver((es) => { const cw = Math.round(es[0].contentRect.width); setW((p) => (p === cw ? p : cw)); });
+      o.observe(el); ro.current = o;
+    }
+  }, []);
+  return [ref, w];
+}
+
 export function RentalsDashboard({ rentals, rental, ctx, period, onOpen, isMobile, header, onUpdateRental }) {
+  const [boxRef, boxW] = useBoxWidth();
+  const narrow = isMobile || (boxW > 0 && boxW < 780);
   const [pinOpen, setPinOpen] = useState(false);
   const single = !!rental;
   const set = single ? [rental] : rentals;
@@ -179,7 +197,7 @@ export function RentalsDashboard({ rentals, rental, ctx, period, onOpen, isMobil
   const kpi = (label, val, color, sub) => (
     <div style={{ ...card, padding: "10px 14px", minWidth: 0 }}>
       <div style={{ fontSize: 12, color: T.textSub, fontWeight: 600 }}>{label}</div>
-      <div style={{ fontSize: isMobile ? 19 : 22, fontWeight: 750, letterSpacing: "-0.01em", color: color || T.text, fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}>{val}</div>
+      <div style={{ fontSize: narrow ? 19 : 22, fontWeight: 750, overflow: "hidden", textOverflow: "ellipsis", letterSpacing: "-0.01em", color: color || T.text, fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}>{val}</div>
       <div style={{ fontSize: 12, fontWeight: 600, marginTop: 1 }}>{sub}</div>
     </div>
   );
@@ -240,7 +258,7 @@ export function RentalsDashboard({ rentals, rental, ctx, period, onOpen, isMobil
   const sortTh = (k, label, extra = {}) => <th key={k} onClick={() => setSort((s) => ({ k, d: s.k === k ? -s.d : -1 }))} style={{ ...th, cursor: "pointer", ...extra }}>{label}{sort.k === k ? (sort.d < 0 ? " ▾" : " ▴") : ""}</th>;
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+    <div ref={boxRef} style={{ display: "flex", flexDirection: "column", gap: 12, minWidth: 0 }}>
       {header}
       {/* period + show by */}
       <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
@@ -264,7 +282,7 @@ export function RentalsDashboard({ rentals, rental, ctx, period, onOpen, isMobil
       </div>
       {!tot.any && <div style={{ ...card, fontSize: 14, color: T.textSub }}>No numbers for {period.label} yet. Platinum properties fill in when Cowork sends updates; other rentals from their monthly ledger (Details tab){single && onUpdateRental ? <> — or <button onClick={() => setPinOpen(true)} style={{ border: "none", background: "none", color: T.blue, fontSize: 14, fontWeight: 600, cursor: "pointer", fontFamily: "inherit", padding: 0 }}>📌 pin transactions from QuickBooks</button></> : null}.</div>}
       {tot.any && <>
-        <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr 1fr" : "repeat(4, minmax(0, 1fr))", gap: 10 }}>
+        <div style={{ display: "grid", gridTemplateColumns: narrow ? "1fr 1fr" : "repeat(4, minmax(0, 1fr))", gap: 10 }}>
           {kpi("Money in", money(tot.totalIn), null, vsLY(tot.totalIn, ly.totalIn, false))}
           {kpi("Expenses", money(tot.totalOut), null, vsLY(tot.totalOut, ly.totalOut, true))}
           {kpi("Net", signed(tot.net), netColor(tot.net), <span style={{ color: T.textSub }}>{margin != null ? `${margin}% of money in` : " "}</span>)}
@@ -272,10 +290,10 @@ export function RentalsDashboard({ rentals, rental, ctx, period, onOpen, isMobil
             ? kpi(`Rent collected · ${mLabel(live.month)}`, `${Math.round((la.rentCollected || 0) / la.rentDue * 100)}%`, null, <span style={{ color: T.textSub }}>{money(la.rentCollected)} of {money(la.rentDue)}</span>)
             : kpi("Cash flow after mortgage", tot.mortgage > 0.5 ? signed(tot.cashFlow) : "—", tot.mortgage > 0.5 ? netColor(tot.cashFlow) : T.textSub, <span style={{ color: T.textSub }}>{tot.mortgage > 0.5 ? `mortgage ${money(tot.mortgage)}` : "add the loan payment in Details"}</span>)}
         </div>
-        <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "minmax(0,1.55fr) minmax(0,1fr)", gap: 12 }}>
+        <div style={{ display: "grid", gridTemplateColumns: narrow ? "1fr" : "minmax(0,1.55fr) minmax(0,1fr)", gap: 12 }}>
           <div style={card}>
             <div style={{ fontSize: 14.5, fontWeight: 700, color: T.text, marginBottom: 4 }}>Money in vs expenses</div>
-            <GroupBars rows={chartRows} W={isMobile ? 330 : 620} H={isMobile ? 130 : 180} />
+            <GroupBars rows={chartRows} W={isMobile ? 330 : narrow ? Math.max(330, Math.min(900, boxW - 34)) : 620} H={isMobile ? 130 : 180} />
           </div>
           <div style={card}>
             <div style={{ display: "flex", alignItems: "baseline", gap: 8, marginBottom: 4 }}><b style={{ flex: 1, fontSize: 14.5, color: T.text }}>Where the money went</b><span style={{ fontSize: 12, color: T.textSub }}>{money(tot.totalOut)}</span></div>

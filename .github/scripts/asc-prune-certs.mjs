@@ -20,6 +20,10 @@ if (!r.ok) { console.error("Couldn't list certificates:", r.status, await r.text
 const certs = (await r.json()).data || [];
 const ci = certs.filter((c) => DEV_TYPES.has(c.attributes.certificateType) && /created via api/i.test(`${c.attributes.displayName || ""} ${c.attributes.name || ""}`));
 console.log(`Certificates on the team: ${certs.length} (${ci.length} leftover CI development ones).`);
+// Each revoke emails Elie ("Your Certificate Has Been Revoked"), so only clear
+// them in one batch when the pile gets near Apple's cap (it blocked at ~11).
+const BATCH_AT = 7;
+if (ci.length < BATCH_AT) { console.log(`Fewer than ${BATCH_AT} — leaving them for now.`); process.exit(0); }
 for (const c of ci) {
   const d = await fetch(`https://api.appstoreconnect.apple.com/v1/certificates/${c.id}`, { method: "DELETE", headers: auth });
   console.log(`${d.ok ? "Revoked" : "Couldn't revoke"} ${c.attributes.certificateType} "${c.attributes.displayName || c.attributes.name}" (expires ${c.attributes.expirationDate || "?"})${d.ok ? "" : ` — ${d.status}`}`);

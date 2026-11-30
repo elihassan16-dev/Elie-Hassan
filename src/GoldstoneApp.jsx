@@ -13491,7 +13491,9 @@ function MessagingCenter({sharedProps,setSharedProps,initialSelId,onNavConsumed}
             Show buyers &amp; agents too · {texts.filter(t=>t.crm).length} <span style={{marginLeft:"auto",color:T.textTert}}>their home: Showings CRM</span>
           </label>
         )}
-        <div style={{flex:1,overflowY:"auto"}}>
+        {/* iOS enlarges long lines on big screens (iPhone Duo open — the previews came
+            out bigger than the addresses, Elie 11/30/26); keep the list at its real size. */}
+        <div style={{flex:1,overflowY:"auto",WebkitTextSizeAdjust:"100%",textSizeAdjust:"100%"}}>
           {(!smsOn||mode==="team")&&(<>
             {officeRow(false)}
             {list.length===0&&<div style={{padding:24,textAlign:"center",color:T.textTert,fontSize:13}}>No properties.</div>}

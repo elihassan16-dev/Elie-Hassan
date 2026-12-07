@@ -21,6 +21,7 @@ import { ShowroomPage } from "./showroom";
 import { CheckCircle } from "./checkCircle";
 import { makeSubs, SubProgress, ChecklistSection, groupUtilTasks, groupUtilRule } from "./subtasks";
 import { MortgageChecklistSync } from "./mortgageCheck";
+import { InsuranceRefundSync } from "./insuranceRefunds";
 import { urgentNext, urgentMark, UrgentChip, UrgentTag, UrgentTile, UrgentSheet, UrgentAlert, useSetTaskUrgent, RED as URGENT_RED, RED_TEXT as URGENT_TEXT } from "./urgent";
 import { PayoffStatementSheet } from "./payoffSheet";
 import { PostsPage, PostsNudge, PostWatcher, PostEditor } from "./flyers";
@@ -24032,6 +24033,7 @@ export function GoldstoneShell(){
         <PostWatcher ready={!loading}/>
         <UrgentAlert/>
         <MortgageChecklistSync/>
+        <InsuranceRefundSync/>
         {/* 📤 Share → Goldstone from Photos / WhatsApp (phone app only) */}
         <ShareInTeam properties={sharedProps} setSharedProps={setSharedProps} flushProps={shareFlush} currentUser={CURRENT_USER} ctrJobs={shareCtr.jobs} ctrOrgs={shareCtr.orgs} ctrSave={shareCtr.save} statusColor={(s)=>(STATUS_COLORS[s]||{}).badge}
           onOpen={(kind,p)=>{ if(kind==="contacts")pushPage("contacts"); else if(kind==="chat")navigateToChat(p.id); else if(kind==="files"){PROP_VIEW_MEM.set(p.id,{...(PROP_VIEW_MEM.get(p.id)||{}),tab:"Files"});navigateToProperty(p.id);} else if(kind==="media"){try{window.__mediaTarget={propId:p.id};}catch{/* no window */}pushPage("media");} else {PROP_VIEW_MEM.set(p.id,{...(PROP_VIEW_MEM.get(p.id)||{}),walk:true});navigateToProperty(p.id);} }}/>

@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1.0, user-scalable=no" />
-    <!-- 📱 iPhone Duo open (Elie 12/8/26): set the 80% scale BEFORE the first
+    <!-- 📱 iPhone Duo open (Elie 12/8/26): set the 90% scale BEFORE the first
          layout — set later, iOS showed it small and then grew it back. Only an
          iPhone whose screen's short side is 560pt+ (an open Duo); every other
          phone keeps 100%. Kept in step with src/duoScale.js. -->
@@ -13,8 +13,8 @@
         var w=window.innerWidth||document.documentElement.clientWidth||0,h=window.innerHeight||document.documentElement.clientHeight||0;
         if(Math.min(w,h)<560)return; /* the Duo reports its folded screen in window.screen, so use the page size */
         var m=document.querySelector('meta[name="viewport"]');
-        if(m)m.setAttribute("content","width=device-width, initial-scale=0.8, minimum-scale=0.8, maximum-scale=0.8, viewport-fit=cover, user-scalable=no");
-        document.documentElement.classList.add("gs-duo");window.__gsDuoK=0.8;
+        if(m)m.setAttribute("content","width=device-width, initial-scale=0.9, minimum-scale=0.9, maximum-scale=0.9, viewport-fit=cover, user-scalable=no");
+        document.documentElement.classList.add("gs-duo");window.__gsDuoK=0.9;
       }catch(e){}})();
     </script>
     <title>Goldstone Properties</title>

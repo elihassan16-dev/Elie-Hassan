@@ -8,10 +8,12 @@ import { userFromBearer, baseUrl, admin } from "../lib/mcpAuth.js";
 import { TOOLS as BASE_TOOLS, runTool, UserError } from "../lib/mcpTools.js";
 import { MORE_TOOLS, runMore } from "../lib/mcpMore.js";
 import { MORE2_TOOLS, runMore2 } from "../lib/mcpMore2.js";
+import { MORE3_TOOLS, runMore3 } from "../lib/mcpMore3.js";
 
-const TOOLS = [...BASE_TOOLS, ...MORE_TOOLS, ...MORE2_TOOLS];
+const TOOLS = [...BASE_TOOLS, ...MORE_TOOLS, ...MORE2_TOOLS, ...MORE3_TOOLS];
 const MORE = new Set(MORE_TOOLS.map((t) => t.name));
 const MORE2 = new Set(MORE2_TOOLS.map((t) => t.name));
+const MORE3 = new Set(MORE3_TOOLS.map((t) => t.name));
 
 const VERSIONS = ["2025-06-18", "2025-03-26", "2024-11-05"];
 const INSTRUCTIONS = `Goldstone Properties is a real-estate flip and rental company (team: Elie, Moshe, Esti). These tools act inside the team's app as the signed-in teammate.
@@ -24,6 +26,8 @@ const INSTRUCTIONS = `Goldstone Properties is a real-estate flip and rental comp
 - Reverse prospecting (MLS): reverse_listings first (our listings, their MLS, agents we already have) → for each listing open its reverse-prospecting page in the teammate's own signed-in Chrome, open each NEW agent's business card (and ones marked NEEDS CELL) and read the MOBILE number → add_reverse_agents ONCE with every listing. Never type or ask for MLS passwords; if the MLS asks for a login or a security code, stop and ask the teammate. Nothing is texted — the teammate sends from the app.
 - showing_agents = everyone who showed ONE property, with their lead status and the texts since (their replies). For "who's interested / suggest replies": read each reply, propose a tailored text per agent (aim to move them toward an offer), show the whole list, then send_texts after one yes. set_showing_lead updates the status dropdown.
 - get_texts reads a text conversation with a number or contact.
+- 🎯 Weekly goals (the Dashboard box): weekly_goals lists this week's goals; add_goals adds goals — from existing tasks (they stay linked: ticking one ticks the other) or written fresh for a property or the company. To help pick, list the property's tasks first (list_tasks property=… who=everyone), show them, and add the ones the user chooses. update_goal ticks / unticks / removes one.
+- 📝 Property notes: when the user tells you about a call or meeting on a property ("I just got off the phone with…"), write it up with add_property_note — a clear summary in "discussed", concrete next steps in plan_steps (make_tasks=true to also make them tasks). property_notes reads the notes and the pinned plan; update_plan_step ticks, adds, removes or turns a step into a task.
 - Email + files use the teammate's OWN Outlook and the property's linked OneDrive folder: search_email → read_email → reply_email / send_email (attachments from a property folder or another email) / save_email_attachment into a property folder; list_property_files shows a folder. read_file opens and reads any PDF / picture / Word / Excel — an email attachment, a property file or a chat attachment link — WITHOUT saving it (just read it and tell the user).
 - Before send_email or reply_email, ALWAYS show recipients, subject, body and attachments and wait for an explicit yes; then call with confirmed=true.
 - Before send_text, ALWAYS show the exact recipient and message and wait for an explicit yes; then call with confirmed=true.
@@ -63,7 +67,7 @@ async function handle(msg, me) {
       if (!TOOLS.some((t) => t.name === name)) return rpcErr(id, -32602, `Unknown tool: ${name}`);
       try {
         const args = (params && params.arguments) || {};
-        const text = MORE2.has(name) ? await runMore2(admin(), name, args, me) : MORE.has(name) ? await runMore(admin(), name, args, me) : await runTool(name, args, me);
+        const text = MORE3.has(name) ? await runMore3(admin(), name, args, me) : MORE2.has(name) ? await runMore2(admin(), name, args, me) : MORE.has(name) ? await runMore(admin(), name, args, me) : await runTool(name, args, me);
         // read_file hands back pictures (scanned PDF pages, photos) next to the text.
         if (text && Array.isArray(text.content)) return rpc(id, { content: text.content });
         return rpc(id, { content: [{ type: "text", text: String(text || "Done.") }] });

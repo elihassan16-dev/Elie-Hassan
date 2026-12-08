@@ -22,6 +22,8 @@ import { CheckCircle } from "./checkCircle";
 import { makeSubs, SubProgress, ChecklistSection, groupUtilTasks, groupUtilRule } from "./subtasks";
 import { MortgageChecklistSync } from "./mortgageCheck";
 import { InsuranceRefundSync } from "./insuranceRefunds";
+import { WeeklyGoals } from "./weeklyGoals";
+import { PropertyNotes } from "./propertyNotes";
 import { urgentNext, urgentMark, UrgentChip, UrgentTag, UrgentTile, UrgentSheet, UrgentAlert, useSetTaskUrgent, RED as URGENT_RED, RED_TEXT as URGENT_TEXT } from "./urgent";
 import { PayoffStatementSheet } from "./payoffSheet";
 import { PostsPage, PostsNudge, PostWatcher, PostEditor } from "./flyers";
@@ -2483,7 +2485,7 @@ function FinOverview({property,onUpdate}){
 }
 
 // ─── Property Detail ──────────────────────────────────────────────────────────
-const PTABS=["Financial Overview","QuickBooks","Tasks","People","Files","Emails"]; // People = Contractors + Contacts (10/18/26)
+const PTABS=["Financial Overview","QuickBooks","Tasks","Notes","People","Files","Emails"]; // 📝 Notes = meeting notes + plan (Elie 12/8/26) // People = Contractors + Contacts (10/18/26)
 
 // ─── Showings tab — pull ShowingTime calendar feed, match to this property ─────
 // House numbers match when the digits match and the unit letters agree or one
@@ -6733,6 +6735,7 @@ function PropDetail({property,onUpdate,onArchive,onOpenChat}){
         {tab==="Files"&&<FilesTab property={property} onUpdate={onUpdate}/>}
         {tab==="People"&&<div style={{padding:isMobile?"14px 14px 24px":"20px 24px 28px",maxWidth:760}}><ContractorsTab property={property} onUpdate={onUpdate} contacts={{linked,avail,addC,remC}}/></div>}
         {tab==="Emails"&&<PropertyEmails property={property} onUpdate={onUpdate} isMobile={isMobile}/>}
+        {tab==="Notes"&&<PropertyNotes property={property} onUpdate={onUpdate} isMobile={isMobile}/>}
         {tab==="QuickBooks"&&<QuickBooksTab property={property} onUpdate={onUpdate}/>}
       </div>
     </div>
@@ -9365,7 +9368,7 @@ function TasksPage({onNavigate}){
   // iPhone Duo open sideways / tablets (Elie 11/29/26): the computer layout's
   // two columns don't fit — stack them (Today etc. first) when the dashboard is narrow.
   const [dashRef,dashW]=useElWidth();
-  const { sharedProps, setSharedProps, contacts: CONTACTS, setContacts, flushContacts, teamMembers: TEAM_MEMBERS, currentUser: CURRENT_USER, automations, setAutomations, officeTasks, setOfficeTasks, flushOfficeTasks, setOfficeMessages, flushOffice, appSettings, setAppSettings } = useData();
+  const { sharedProps, setSharedProps, contacts: CONTACTS, setContacts, flushContacts, teamMembers: TEAM_MEMBERS, currentUser: CURRENT_USER, automations, setAutomations, officeTasks, setOfficeTasks, flushOfficeTasks, setOfficeMessages, flushOffice, appSettings, setAppSettings, flushAppSettings } = useData();
   // Company/general tasks reuse the same task machinery via a virtual property id.
   const isOffice=(pid)=>pid===OFFICE_TASK_PID;
   const saveOffice=()=>{if(flushOfficeTasks)setTimeout(flushOfficeTasks,0);};
@@ -9913,6 +9916,10 @@ function TasksPage({onNavigate}){
       <div ref={dashRef} className="gs-dash" style={{flex:1,overflowY:"auto",padding:isMobile?"14px 12px":(dashW>0&&dashW<960)?"16px 18px":"20px 28px"}}>
       {/* 🏠 Dashboard tiles — tap one to jump to its card */}
       {!showAutomations&&dashTiles()}
+      {/* 🎯 This week's goals (Elie 12/8/26) */}
+      {!showAutomations&&<WeeklyGoals isMobile={isMobile} wide={dashW>=760} appSettings={appSettings} setAppSettings={setAppSettings} flushAppSettings={flushAppSettings}
+        tasks={[...allTasks,...officeMappedAll]} props={sharedProps} team={TEAM_MEMBERS} me={CURRENT_USER}
+        onSetTaskStatus={(pid,tid,st)=>updateTaskStatus(pid,tid,st)} onOpenTask={(t)=>openTaskPop(t)} Avatar={AssigneeAvatar}/>}
       {dashTextPopup()}
       {/* Mobile: today's plate + calls/texts + follow-ups, before the task lists */}
       {isMobile&&!showAutomations&&<div id="dash-cards" style={{display:"flex",flexDirection:"column",gap:12,marginBottom:14}}>{dashTodayCard()}<CallTextCards prefs={prefs} savePrefs={savePrefs}/><DashEmailCard activeProps={sharedProps.filter(p=>!p.archived)} onNavigate={onNavigate}/>{dashFupCard()}</div>}

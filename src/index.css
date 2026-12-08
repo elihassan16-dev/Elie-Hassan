@@ -282,3 +282,8 @@ html.gs-ios26 .gs-topwrap {
 /* Dashboard side cards stacked in two flowing columns on narrow screens
    (iPhone Duo open sideways, Elie 11/29/26) — no gaps between cards. */
 .gs-dash-side > * { break-inside: avoid; margin-bottom: 14px; }
+
+/* 📱 iPhone Duo open (html.gs-duo, src/duoScale.js): iOS "text autosizing"
+   blew long lines back up after the 80% zoom-out (Elie 12/8/26 — "it was small,
+   then it blew up a little"). Off on the Duo only; regular iPhones untouched. */
+html.gs-duo, html.gs-duo body { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }

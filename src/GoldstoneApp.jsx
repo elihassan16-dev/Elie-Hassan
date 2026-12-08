@@ -109,7 +109,9 @@ function ScreenInfo(){
     probe.style.cssText="position:fixed;left:0;top:0;visibility:hidden;pointer-events:none;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)";
     document.body.appendChild(probe);
     const read=()=>{const cs=getComputedStyle(probe);const n=(x)=>Math.round(parseFloat(x)||0);
-      setV(`📐 ${window.innerWidth}×${window.innerHeight} @${Math.round((window.devicePixelRatio||1)*100)/100}x · safe ${n(cs.paddingTop)}/${n(cs.paddingRight)}/${n(cs.paddingBottom)}/${n(cs.paddingLeft)}`);};
+      const vv=window.visualViewport;const duo=document.documentElement.classList.contains("gs-duo");
+      let lg="";try{lg=(JSON.parse(sessionStorage.getItem("gs_duo_log")||"[]").slice(-1)[0])||"";}catch{/* ignore */}
+      setV(`📐 ${window.innerWidth}×${window.innerHeight} @${Math.round((window.devicePixelRatio||1)*100)/100}x · screen ${screen.width}×${screen.height} · zoom ${vv?Math.round(vv.scale*100)/100:"?"}${duo?" · Duo 80%":""} · safe ${n(cs.paddingTop)}/${n(cs.paddingRight)}/${n(cs.paddingBottom)}/${n(cs.paddingLeft)}${lg?` · ${lg}`:""}`);};
     read();const t=setInterval(read,1000);
     return()=>{clearInterval(t);probe.remove();};
   },[]);

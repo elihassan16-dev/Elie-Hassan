@@ -3,6 +3,19 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1.0, user-scalable=no" />
+    <!-- 📱 iPhone Duo open (Elie 12/8/26): set the 80% scale BEFORE the first
+         layout — set later, iOS showed it small and then grew it back. Only an
+         iPhone whose screen's short side is 560pt+ (an open Duo); every other
+         phone keeps 100%. Kept in step with src/duoScale.js. -->
+    <script>
+      (function(){try{
+        if(!/iPhone/.test(navigator.userAgent||""))return;
+        var s=window.screen||{};if(Math.min(s.width||0,s.height||0)<560)return;
+        var m=document.querySelector('meta[name="viewport"]');
+        if(m)m.setAttribute("content","width=device-width, initial-scale=0.8, minimum-scale=0.8, maximum-scale=0.8, viewport-fit=cover, user-scalable=no");
+        document.documentElement.classList.add("gs-duo");window.__gsDuoK=0.8;
+      }catch(e){}})();
+    </script>
     <title>Goldstone Properties</title>
     <meta name="description" content="Goldstone Properties — real estate portfolio, leads, tasks & deal management." />
 

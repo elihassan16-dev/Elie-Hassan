@@ -5,7 +5,7 @@
 // so pop-ups, the bars and the safe areas all shrink together. Folded (a normal
 // iPhone width) stays at 100%. Adds html.gs-duo while scaled. The first switch
 // happens in index.html's <head> (before layout); this keeps it right on fold/unfold.
-export const DUO_SCALE = 0.8;
+export const DUO_SCALE = 0.9; // Elie 12/8/26: 80% was a bit too small
 
 // The Duo reports its FOLDED screen in window.screen even when open (Elie's
 // 📐 line 12/8/26: screen 466×678, page 669×951) — so decide from the page
@@ -26,7 +26,7 @@ function apply() {
   const big = duoDecide(w, h, !!applied);
   if (big === !!applied && applied !== null) return;
   if (!big && applied === null) { applied = false; return; }
-  log(`${big ? "80%" : "100%"} · page ${Math.round(w)}×${Math.round(h)}pt`);
+  log(`${big ? "90%" : "100%"} · page ${Math.round(w)}×${Math.round(h)}pt`);
   applied = big;
   const meta = document.querySelector('meta[name="viewport"]');
   const kk = big ? DUO_SCALE : 1;

@@ -7,29 +7,32 @@
 // happens in index.html's <head> (before layout); this keeps it right on fold/unfold.
 export const DUO_SCALE = 0.8;
 
-function isBigIphone() {
-  if (typeof window === "undefined") return false;
-  const ua = navigator.userAgent || "";
-  if (!/iPhone/.test(ua)) return false;
-  const s = window.screen || {};
-  return Math.min(s.width || 0, s.height || 0) >= 560;
+// The Duo reports its FOLDED screen in window.screen even when open (Elie's
+// 📐 line 12/8/26: screen 466×678, page 669×951) — so decide from the page
+// itself, in real points (page size × the scale we applied).
+const isIphone = () => typeof navigator !== "undefined" && /iPhone/.test(navigator.userAgent || "");
+export function duoDecide(wPts, hPts, on) {
+  if (on) return !(wPts < 520 || (wPts < 720 && hPts < 520)); // stay on (keyboard shrinks height) until clearly folded
+  return Math.min(wPts, hPts) >= 560; // open Duo: 669×951 or 951×669; regular iPhones max out at ~440 wide
 }
 
 // The <head> script in index.html may already have turned it on before the first layout.
 let applied = typeof window !== "undefined" && window.__gsDuoK ? true : null;
 const log = (msg) => { try { const k = "gs_duo_log"; const a = JSON.parse(sessionStorage.getItem(k) || "[]"); a.push(`${new Date().toLocaleTimeString()} ${msg}`); sessionStorage.setItem(k, JSON.stringify(a.slice(-8))); } catch { /* private mode */ } };
 function apply() {
-  let big = isBigIphone();
-  // Sticky (Elie 12/8/26 — "it was small, then it blew up"): once on, only turn
-  // it off when the page is clearly a folded-phone width again.
-  if (applied && !big && window.innerWidth * DUO_SCALE >= 520) big = true;
-  if (big === applied) return;
-  log(`${big ? "80%" : "100%"} · screen ${screen.width}×${screen.height} · page ${window.innerWidth}×${window.innerHeight}`);
+  if (!isIphone()) return;
+  const k = applied ? DUO_SCALE : 1;
+  const w = window.innerWidth * k, h = window.innerHeight * k;
+  const big = duoDecide(w, h, !!applied);
+  if (big === !!applied && applied !== null) return;
+  if (!big && applied === null) { applied = false; return; }
+  log(`${big ? "80%" : "100%"} · page ${Math.round(w)}×${Math.round(h)}pt`);
   applied = big;
   const meta = document.querySelector('meta[name="viewport"]');
-  const k = big ? DUO_SCALE : 1;
-  if (meta) meta.setAttribute("content", `width=device-width, initial-scale=${k}, minimum-scale=${k}, maximum-scale=${k}, viewport-fit=cover, user-scalable=no`);
+  const kk = big ? DUO_SCALE : 1;
+  if (meta) meta.setAttribute("content", `width=device-width, initial-scale=${kk}, minimum-scale=${kk}, maximum-scale=${kk}, viewport-fit=cover, user-scalable=no`);
   document.documentElement.classList.toggle("gs-duo", big);
+  window.__gsDuoK = big ? DUO_SCALE : 0;
   // Let layouts re-measure once the new scale is in.
   setTimeout(() => { try { window.dispatchEvent(new Event("resize")); } catch { /* old browsers */ } }, 60);
 }

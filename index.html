@@ -10,7 +10,8 @@
     <script>
       (function(){try{
         if(!/iPhone/.test(navigator.userAgent||""))return;
-        var s=window.screen||{};if(Math.min(s.width||0,s.height||0)<560)return;
+        var w=window.innerWidth||document.documentElement.clientWidth||0,h=window.innerHeight||document.documentElement.clientHeight||0;
+        if(Math.min(w,h)<560)return; /* the Duo reports its folded screen in window.screen, so use the page size */
         var m=document.querySelector('meta[name="viewport"]');
         if(m)m.setAttribute("content","width=device-width, initial-scale=0.8, minimum-scale=0.8, maximum-scale=0.8, viewport-fit=cover, user-scalable=no");
         document.documentElement.classList.add("gs-duo");window.__gsDuoK=0.8;

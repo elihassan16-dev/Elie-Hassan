@@ -9,6 +9,7 @@
 // over ("↻ from last week"); finished ones from earlier weeks drop off.
 import { useMemo, useState } from "react";
 import { createPortal } from "react-dom";
+import { CheckCircle } from "./checkCircle";
 import { T } from "./theme";
 
 const ROW = "weekly_goals";
@@ -44,7 +45,6 @@ export function goalsForWeek(items, wk, taskOf) {
 }
 
 const chip = (company) => ({ background: company ? "#E8F0FE" : "#F5EFDF", color: company ? "#1D4ED8" : "#8a6d1f", borderRadius: 8, padding: "1px 7px", fontWeight: 600, fontSize: 11.5, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", maxWidth: 220 });
-const circle = (on) => ({ width: 24, height: 24, minWidth: 24, borderRadius: 12, border: on ? "none" : "2px solid #C7C7CC", background: on ? "#34C759" : "transparent", color: "#fff", fontSize: 13, display: "inline-flex", alignItems: "center", justifyContent: "center", cursor: "pointer", padding: 0, boxSizing: "border-box" });
 const segWrap = { display: "inline-flex", background: "rgba(118,118,128,0.12)", borderRadius: 16, padding: 2 };
 const segBtn = (on) => ({ minHeight: 30, padding: "0 13px", border: "none", borderRadius: 14, background: on ? "#fff" : "transparent", boxShadow: on ? "0 1px 3px rgba(0,0,0,0.12)" : "none", fontSize: 13, fontWeight: 600, color: on ? T.text : "#3A3A3C", cursor: "pointer", fontFamily: "inherit" });
 const goldBtn = { minHeight: 36, padding: "0 16px", borderRadius: 18, border: "none", background: T.gold, color: "#fff", fontWeight: 600, fontSize: 14, cursor: "pointer", fontFamily: "inherit", display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 6 };
@@ -111,7 +111,7 @@ export function WeeklyGoals({ isMobile, wide, appSettings, setAppSettings, flush
           const carried = v.g.week < wk;
           return (
             <div key={v.g.id} style={{ display: "flex", alignItems: "center", gap: 11, padding: isMobile ? "11px 14px" : "12px 18px", borderTop: `1px solid ${T.border}`, borderRight: two && i % 2 === 0 ? `1px solid ${T.border}` : "none", minWidth: 0 }}>
-              <button onClick={() => toggle(v)} aria-label={v.done ? "Mark not done" : "Mark done"} style={circle(v.done)}>{v.done ? "✓" : ""}</button>
+              <CheckCircle done={v.done} onToggle={() => toggle(v)} label={v.done ? "Mark not done" : "Mark done"} />
               <div onClick={() => setMenu(v)} style={{ flex: 1, minWidth: 0, cursor: "pointer" }}>
                 <div style={{ fontSize: 14.5, fontWeight: 550, color: v.done ? T.textTert : T.text, textDecoration: v.done ? "line-through" : "none", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{v.g.text || (v.t && v.t.text) || "(goal)"}</div>
                 <div style={{ display: "flex", gap: 6, alignItems: "center", marginTop: 3, fontSize: 12, color: T.textSub, minWidth: 0, flexWrap: "wrap" }}>

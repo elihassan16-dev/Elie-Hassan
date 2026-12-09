@@ -7973,8 +7973,14 @@ function TaskRow({t,onStatusChange,onRename,onDelete,onContact,onMessage,onAssig
       </span>
     </button>
   );
-  const unreadEl=msgUnread>0?<span title={`${msgUnread} new message${msgUnread===1?"":"s"}`} style={{minWidth:20,height:20,padding:"0 6px",borderRadius:10,background:T.red,color:"#fff",fontSize:10.5,fontWeight:800,display:"inline-flex",alignItems:"center",justifyContent:"center",flexShrink:0,boxSizing:"border-box"}}>{msgUnread}</span>:null;
+  // Tapping the red number opens the task (its messages) — it used to do
+  // nothing in the plain rows (Elie 12/9/26, 13 Eulner "Reconcile line of credit").
+  const unreadEl=msgUnread>0?<span role="button" onClick={(e)=>{e.stopPropagation();openIt();}} title={`${msgUnread} new message${msgUnread===1?"":"s"} — tap to read`} style={{cursor:"pointer",minWidth:20,height:20,padding:"0 6px",borderRadius:10,background:T.red,color:"#fff",fontSize:10.5,fontWeight:800,display:"inline-flex",alignItems:"center",justifyContent:"center",flexShrink:0,boxSizing:"border-box"}}>{msgUnread}</span>:null;
   const first=(n)=>String(n||"").split(" ")[0];
+  // The newest unread message itself, shown under the task in the plain rows
+  // (property pop-up, property Tasks tab) so the red number isn't a mystery.
+  const lastUnread=msgUnread>0?[...(t.messages||[])].reverse().find(m=>isUnreadForUser(m,currentUser)):null;
+  const lastUnreadTxt=lastUnread?(String(lastUnread.text||"").trim()||(lastUnread.att?attLabel(lastUnread.att):"(message)")):"";
   const whoTxt=t.assignee?(t.delegate?`${first(t.assignee)} → ${first(t.delegate)}`:first(t.assignee)):t.team?"Everyone":"—";
   const isOfficeRow=String(t.propId)===OFFICE_TASK_PID;
   const addr=isOfficeRow?"Company":(t.propAddr||"");
@@ -8023,7 +8029,9 @@ function TaskRow({t,onStatusChange,onRename,onDelete,onContact,onMessage,onAssig
         creates a stacking context that ghosts any fixed menu. */}
     <div style={{display:"flex",alignItems:"center",gap:compact?8:isMobile?8:10,padding:compact?"5px 12px":isMobile?"7px 12px":"8px 16px",borderTop:`1px solid ${T.border}`,background:selected?T.goldLight:stripe?T.gold+"12":"#fff"}}>
       {selectMode?selBox:doneC(22)}
-      <span onClick={openIt} title="Tap for the task — complete, urgent, who, contact, messages" style={{flex:1,minWidth:0,cursor:"pointer"}}>{titleEl}</span>
+      <span onClick={openIt} title="Tap for the task — complete, urgent, who, contact, messages" style={{flex:1,minWidth:0,cursor:"pointer"}}>{titleEl}
+        {lastUnread&&<span style={{display:"block",marginTop:2,fontSize:12.5,lineHeight:1.35,color:T.text,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap",...fadeBit}}><b style={{color:T.red,fontWeight:650}}>💬 {first(lastUnread.author)||"New"}:</b> {lastUnreadTxt}</span>}
+      </span>
       {t.delegate&&t.delegate===currentUser&&t.assignee
         ? <span title={`You're doing this for ${t.assignee}`} style={{fontSize:10.5,color:T.textTert,flexShrink:0,whiteSpace:"nowrap"}}>for {first(t.assignee)}</span>
         : (t.delegate&&t.assignee===currentUser)

@@ -45,6 +45,7 @@ const PROPS = [
       { id: 2, text: "Follow up on the inspection at 417 Lakeview Ter — get the report / talk to the buyer's side", cat: "Inspections", status: "Not Started", assignee: "Moshe Hamaoui", delegate: "", autoId: "insp-fup:demo", assignedAt: Date.now(), assignedBy: "Elie Hassan" },
     ],
     contacts: [2001],
+    meetingNotes: [{ id: "nd2", date: days(-1).slice(0, 10), title: "Call with the lender", who: ["Estie Ungar"], discussed: "Draw #3 approved — wire expected Thursday. Inspector wants photos of the roof before the next draw.", by: "Estie Ungar", at: new Date(Date.now() - 20 * 3600000).toISOString() }],
     customLeads: [{ id: 1, name: "Papa Pay", phone: "(908) 555-0142", buyer: true, at: days(-2) }],
     showingSnapshots: { "sh-1": { agent: "Dominique Bell", phone: "(609) 555-0177" } },
   },
@@ -54,6 +55,8 @@ const PROPS = [
     propertyInfo: { type: "Single Family", beds: "3", baths: "2", sqft: "1480", yearBuilt: "1965", lot: "", parcel: "", lockboxCode: "", lockboxLocation: "", notes: "Septic engineering with ICD in progress" },
     tasks: [{ id: 3, text: "Sign ICD site-evaluation contract", status: "Completed", assignee: "Elie Hassan", delegate: "", assignedAt: Date.now(), assignedBy: "Elie Hassan" }],
     contacts: [2002],
+    meetingNotes: [{ id: "nd1", date: days(0).slice(0, 10), title: "Call with ICD (septic engineer)", who: ["Moshe Hamaoui"], discussed: "ICD finished the site evaluation. The septic can stay where it is, but the field needs a new design — about 3 weeks for the plans. Seller's attorney is OK pushing the inspection deadline by 2 weeks.", by: "Moshe Hamaoui", at: new Date(Date.now() - 50 * 60000).toISOString() }],
+    planItems: [{ id: "sd1", text: "Get the septic design from ICD", done: false, noteId: "nd1" }, { id: "sd2", text: "Send the extension letter to the seller's attorney", done: false, noteId: "nd1" }],
   },
   {
     id: 1003, bsBankAccount: 1, address: "1030 Hanover Blvd", city: "Browns Mills", state: "NJ", zip: "08015", status: "In Closing", qbProjectId: "qb-1003", coBills: [{ id: 1, vendor: "Garden State Plumbing", amount: "4500", note: "final payment" }],

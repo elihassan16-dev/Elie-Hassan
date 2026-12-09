@@ -24,6 +24,7 @@ import { MortgageChecklistSync } from "./mortgageCheck";
 import { InsuranceRefundSync } from "./insuranceRefunds";
 import { WeeklyGoals } from "./weeklyGoals";
 import { PropertyNotes } from "./propertyNotes";
+import { NotesTile, NotesFeedSheet } from "./notesFeed";
 import { urgentNext, urgentMark, UrgentChip, UrgentTag, UrgentTile, UrgentSheet, UrgentAlert, useSetTaskUrgent, RED as URGENT_RED, RED_TEXT as URGENT_TEXT } from "./urgent";
 import { PayoffStatementSheet } from "./payoffSheet";
 import { PostsPage, PostsNudge, PostWatcher, PostEditor } from "./flyers";
@@ -9396,6 +9397,9 @@ function TasksPage({onNavigate}){
   const[hlTaskId,setHlTaskId]=useState(null);
   // 🚨 The red Urgent window's list (Elie 10/5/26).
   const[urgentOpen,setUrgentOpen]=useState(false);
+  // 📝 New notes box + pop-up (Elie 12/9/26); the push deep link /?goto=notesfeed opens it.
+  const[notesOpen,setNotesOpen]=useState(()=>{try{const v=!!window.__notesFeedOpen;window.__notesFeedOpen=false;return v;}catch{return false;}});
+  useEffect(()=>{const f=()=>{try{window.__notesFeedOpen=false;}catch{/* no window */}setNotesOpen(true);};window.addEventListener("gs-notes-feed",f);return()=>window.removeEventListener("gs-notes-feed",f);},[]);
   // A deep link arriving while the Dashboard is already open (the urgent pop-up /
   // list) re-runs the same open-and-glow below.
   const[taskTargetTick,setTaskTargetTick]=useState(0);
@@ -9544,12 +9548,14 @@ function TasksPage({onNavigate}){
     </div>
   );
   const dashTiles=()=>(
-    <div style={{display:"grid",gridTemplateColumns:(isMobile||(dashW>0&&dashW<820))?"1fr 1fr":"repeat(4,minmax(0,1fr))",gap:isMobile?9:12,marginBottom:14,maxWidth:1160}}>
+    <div style={{display:"grid",gridTemplateColumns:(isMobile||(dashW>0&&dashW<820))?"1fr 1fr":"repeat(5,minmax(0,1fr))",gap:isMobile?9:12,marginBottom:14,maxWidth:1160}}>
       <UrgentTile isMobile={isMobile} onOpen={()=>setUrgentOpen(true)}/>
       {dashTile("✅",T.goldLight,dashOpenTasks,"OPEN TASKS",null,"dash-tasks")}
       {dashTile("📅","#EDFBF1",dashTodayShows,"TODAY'S SHOWINGS",null,"dash-today")}
       {dashTile("💬","#FDE9C8",dashCounts.texts,"NEW TEXTS",dashCounts.texts>0?"#B45309":null,"dash-cards",()=>setDashFeed(true))}
       {dashTile("📞","#FFE4D6",dashCounts.missed,"MISSED CALLS",dashCounts.missed>0?"#C2410C":null,"dash-cards")}
+      <NotesTile properties={sharedProps} me={CURRENT_USER} prefs={prefs} isMobile={isMobile} span={isMobile||(dashW>0&&dashW<820)} onOpen={()=>setNotesOpen(true)}/>
+      {notesOpen&&<NotesFeedSheet properties={sharedProps} me={CURRENT_USER} prefs={prefs} savePrefs={savePrefs} isMobile={isMobile} onClose={()=>setNotesOpen(false)} onOpenProp={(pid)=>{setNotesOpen(false);PROP_VIEW_MEM.set(pid,{...(PROP_VIEW_MEM.get(pid)||{}),tab:"Notes"});try{window.dispatchEvent(new CustomEvent("gs-goto",{detail:`prop:${pid}`}));}catch{/* no window */}}}/>}
     </div>
   );
   const extByPid=useMemo(()=>{
@@ -23576,7 +23582,9 @@ export function GoldstoneShell(){
     if(kind==="tasks"){setActive("tasks");setPendingGoto(null);return;}
     if(kind==="posts"){setActive("posts");setPendingGoto(null);return;}
     if(kind==="rentals"){setActive("rentals");setPendingGoto(null);return;}
-    if(kind==="leads"){setActive("leads");setPendingGoto(null);return;} // 🌐 website "sell to us" form
+    if(kind==="leads"){setActive("leads");setPendingGoto(null);return;}
+    // 📝 a new-note push → the Dashboard's New notes pop-up (Elie 12/9/26)
+    if(kind==="notesfeed"){try{window.__notesFeedOpen=true;setTimeout(()=>window.dispatchEvent(new Event("gs-notes-feed")),0);}catch{/* no window */}setActive("tasks");setPendingGoto(null);return;} // 🌐 website "sell to us" form
     // task:<propId|office>:<taskId> — open that property's task popup on the
     // Dashboard and light the exact task up in gold (email/push deep links).
     if(kind==="task"){const j=id.indexOf(":");const pid=j<0?id:id.slice(0,j),tid=j<0?"":id.slice(j+1);try{window.__taskTarget={propId:pid,taskId:tid};setTimeout(()=>window.dispatchEvent(new Event("gs-task-target")),0);}catch{/* no window */}setActive("tasks");setPendingGoto(null);return;}

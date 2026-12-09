@@ -6,6 +6,7 @@
 // step is ticked when the task is done (and ticking the step completes it).
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { CheckCircle } from "./checkCircle";
 import { T } from "./theme";
 import { useData } from "./data/DataProvider";
 import { notify } from "./net";
@@ -18,7 +19,6 @@ const nice = (ymd) => { const d = new Date(`${ymd}T12:00:00`); return isNaN(d) ?
 const newId = (p) => `${p}${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 const isTaskDone = (t) => !!t && (t.status === "Completed" || t.status === "N/A");
 const first = (n) => String(n || "").split(" ")[0];
-const circle = (on) => ({ width: 22, height: 22, minWidth: 22, borderRadius: 11, border: on ? "none" : "2px solid #C7C7CC", background: on ? "#34C759" : "transparent", color: "#fff", fontSize: 12, display: "inline-flex", alignItems: "center", justifyContent: "center", cursor: "pointer", padding: 0, boxSizing: "border-box", marginTop: 1 });
 const goldBtn = { minHeight: 44, padding: "0 18px", borderRadius: 22, border: "none", background: T.gold, color: "#fff", fontWeight: 600, fontSize: 15, cursor: "pointer", fontFamily: "inherit", display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 6 };
 
 export function PropertyNotes({ property, onUpdate, isMobile }) {
@@ -70,7 +70,7 @@ export function PropertyNotes({ property, onUpdate, isMobile }) {
         {!plan.length && <div style={{ fontSize: 13.5, color: T.textSub, margin: "6px 0" }}>No plan yet — add the next steps here, or write them in a note.</div>}
         {plan.map((s) => { const done = stepDone(s); const t = taskOf(s); return (
           <div key={s.id} style={{ display: "flex", gap: 10, alignItems: "flex-start", margin: "9px 0" }}>
-            <button onClick={() => toggleStep(s)} aria-label={done ? "Not done" : "Done"} style={circle(done)}>{done ? "✓" : ""}</button>
+            <CheckCircle done={done} onToggle={() => toggleStep(s)} label={done ? "Not done" : "Done"} />
             <div style={{ flex: 1, minWidth: 0, fontSize: 14.5, color: done ? T.textTert : T.text, textDecoration: done ? "line-through" : "none", lineHeight: 1.35 }}>{s.text}</div>
             {t ? <span style={{ fontSize: 11.5, fontWeight: 700, color: done ? "#34C759" : T.gold, whiteSpace: "nowrap", paddingTop: 2 }}>{done ? "Task ✓" : "In Tasks"}</span>
               : <button onClick={() => makeTask(s)} title="Make it a task on this property" style={{ background: "none", border: "none", color: T.gold, fontWeight: 700, fontSize: 12, cursor: "pointer", fontFamily: "inherit", whiteSpace: "nowrap", padding: "2px 0", minHeight: 28 }}>→ Task</button>}

@@ -41,7 +41,7 @@ const PROPS = [
     }),
     propertyInfo: { type: "Single Family", beds: "4", baths: "2", sqft: "2056", yearBuilt: "1972", lot: "0.25 ac", parcel: "", lockboxCode: "4417", lockboxLocation: "Front door", notes: "" },
     tasks: [
-      { id: 1, text: "Order dumpster for demo week", status: "In Progress", assignee: "Moshe Hamaoui", delegate: "", assignedAt: Date.now(), assignedBy: "Elie Hassan" },
+      { id: 1, text: "Order dumpster for demo week", status: "In Progress", assignee: "Moshe Hamaoui", delegate: "", assignedAt: Date.now(), assignedBy: "Elie Hassan", messages: [{ id: 91, author: "Moshe Hamaoui", text: "Dumpster is booked for Monday 8 AM — 20 yard, $650", at: new Date(Date.now() - 40 * 60000).toISOString(), readBy: ["Moshe Hamaoui"] }] },
       { id: 2, text: "Follow up on the inspection at 417 Lakeview Ter — get the report / talk to the buyer's side", cat: "Inspections", status: "Not Started", assignee: "Moshe Hamaoui", delegate: "", autoId: "insp-fup:demo", assignedAt: Date.now(), assignedBy: "Elie Hassan" },
     ],
     contacts: [2001],

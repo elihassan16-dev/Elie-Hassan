@@ -8,6 +8,8 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { T } from "./theme";
 import { useData } from "./data/DataProvider";
+import { notify } from "./net";
+import { notePushText } from "./notesFeed";
 
 const pad = (n) => String(n).padStart(2, "0");
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
@@ -53,6 +55,8 @@ export function PropertyNotes({ property, onUpdate, isMobile }) {
     const list = property.meetingNotes || [];
     const exists = list.some((x) => x.id === n.id);
     onUpdate(property.id, "meetingNotes", exists ? list.map((x) => (x.id === n.id ? n : x)) : [...list, n]);
+    // 📝 New notes (Elie 12/9/26): everyone else gets a push for a NEW note.
+    if (!exists) notify(null, { toTeam: true, ...notePushText(property, n) });
     if (steps.length) setPlan([...(property.planItems || []), ...steps.map((t) => ({ id: newId("s"), text: t, done: false, noteId: n.id, at: new Date().toISOString(), by: me }))]);
     setEdit(null);
   };

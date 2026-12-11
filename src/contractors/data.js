@@ -126,6 +126,7 @@ export const jobDays = (j) => {
   if (isNaN(s)) return null;
   return Math.max(0, Math.round((Date.now() - s.getTime()) / 86400000));
 };
-export const money = (n) => `$${Math.round(Number(n) || 0).toLocaleString()}`;
+// Cents shown only when the amount has them (Elie 12/11/26: a $1,011.87 change order showed as $1,012).
+export const money = (n) => { const c = Math.round((Number(n) || 0) * 100); const a = Math.abs(c); return `${c < 0 ? "-" : ""}$${(a / 100).toLocaleString(undefined, a % 100 ? { minimumFractionDigits: 2, maximumFractionDigits: 2 } : { maximumFractionDigits: 0 })}`; };
 export const fmtDate = (iso) => { try { return new Date(iso).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }); } catch { return iso || ""; } };
 export const fmtWhen = (iso) => { try { return new Date(iso).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }); } catch { return ""; } };

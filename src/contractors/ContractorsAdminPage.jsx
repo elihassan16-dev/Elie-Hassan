@@ -671,6 +671,16 @@ export function JobDetail({ j, org, isAdmin = true, qbProjectId = null, tasks, m
   // No contract price yet → a real button + inline field in the Contract card
   // (the tiny "set it ›" text was impossible to hit on a phone — Elie 8/20/26).
   const [priceDraft, setPriceDraft] = useState(null); // "" while typing, null closed
+  // Edit the original contract price from the breakdown pop-up (Elie 12/11/26): type → Confirm.
+  const [origDraft, setOrigDraft] = useState(null);
+  const saveOrigPrice = async () => {
+    const a = Number(numIn(origDraft || ""));
+    if (!a || a === Number(j.price || 0)) { setOrigDraft(null); return; }
+    const was = Number(j.price || 0);
+    await save("contractor_jobs", { ...j, price: a, priceHistory: [...(j.priceHistory || []), { from: was, to: a, at: new Date().toISOString(), by: displayName || "" }] });
+    setOrigDraft(null);
+    notify(null, { toOrg: j.orgId, title: "Contract price updated", body: `${money(was)} → ${money(a)} — ${j.propertyAddress}${j.title ? ` · ${j.title}` : ""}`, url: `/?goto=job:${j.id}` });
+  };
   const saveContractPrice = async () => {
     const a = Number(numIn(priceDraft || ""));
     if (!a) return;
@@ -835,7 +845,7 @@ export function JobDetail({ j, org, isAdmin = true, qbProjectId = null, tasks, m
           <SecHd color={T.gold}>Contract</SecHd>
           <div style={{ ...CARD, padding: "13px 16px", marginTop: 7 }}>
             <div style={{ display: "flex", alignItems: "stretch" }}>
-              {heroCol("TOTAL", total > 0 ? money(total) : "—", T.text, heroSub(total > 0 ? ((j.changeOrders || []).length ? `incl. ${(j.changeOrders || []).length} change order${(j.changeOrders || []).length !== 1 ? "s" : ""} ›` : "contract price") : "no contract price yet", total > 0 && (j.changeOrders || []).length ? () => setPricePop(true) : undefined), true)}
+              {heroCol("TOTAL", total > 0 ? money(total) : "—", T.text, heroSub(total > 0 ? ((j.changeOrders || []).length ? `incl. ${(j.changeOrders || []).length} change order${(j.changeOrders || []).length !== 1 ? "s" : ""} ›` : "contract price ›") : "no contract price yet", total > 0 ? () => setPricePop(true) : undefined), true)}
               {heroCol("PAID SO FAR", money(paid), "#248A3D", heroSub(`${(j.payments || []).length} payment${(j.payments || []).length !== 1 ? "s" : ""}`))}
               {heroCol("LEFT", total > 0 ? money(left) : "—", "#B8912E", heroSub(days != null && j.status !== "complete" ? `day ${days} of the job` : j.status === "complete" ? "job complete" : ""))}
             </div>
@@ -852,14 +862,25 @@ export function JobDetail({ j, org, isAdmin = true, qbProjectId = null, tasks, m
           </div>
         </div>
         {pricePop && (
-          <div onClick={() => setPricePop(false)} style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.45)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 460, backdropFilter: "blur(6px)", padding: 16, boxSizing: "border-box" }}>
+          <div onClick={() => { setPricePop(false); setOrigDraft(null); }} style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.45)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 460, backdropFilter: "blur(6px)", padding: 16, boxSizing: "border-box" }}>
             <div onClick={(e) => e.stopPropagation()} style={{ background: "#fff", borderRadius: 18, width: "min(400px,94vw)", boxShadow: "0 18px 60px rgba(0,0,0,0.28)", overflow: "hidden" }}>
               <div style={{ padding: "13px 17px", borderBottom: "1px solid rgba(0,0,0,0.08)", display: "flex", alignItems: "center", gap: 10 }}>
                 <div style={{ flex: 1, fontSize: 14.5, fontWeight: 700, color: T.text }}>Contract Price Breakdown</div>
-                <button onClick={() => setPricePop(false)} aria-label="Close" style={CIRC}>✕</button>
+                <button onClick={() => { setPricePop(false); setOrigDraft(null); }} aria-label="Close" style={CIRC}>✕</button>
               </div>
               <div style={{ padding: "4px 0 0" }}>
-                <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13.5, padding: "10px 17px" }}><span style={{ color: T.textSub }}>Original contract</span><b style={{ fontVariantNumeric: "tabular-nums" }}>{money(j.price)}</b></div>
+                {origDraft == null
+                  ? <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13.5, padding: "6px 17px", minHeight: 32 }}><span style={{ flex: 1, color: T.textSub }}>Original contract</span><b style={{ fontVariantNumeric: "tabular-nums" }}>{money(j.price)}</b>{isAdmin && !isRemoved && <button onClick={() => setOrigDraft(String(j.price || ""))} style={{ minHeight: 32, padding: "0 12px", borderRadius: 100, border: `1px solid ${T.gold}66`, background: T.goldLight, color: "#8a6d1f", fontSize: 12, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}>✏️ Edit</button>}</div>
+                  : <div style={{ padding: "10px 17px", display: "flex", flexDirection: "column", gap: 8 }}>
+                      <div style={{ fontSize: 12.5, color: T.textSub }}>Original contract price</div>
+                      <input autoFocus value={origDraft} onChange={(e) => setOrigDraft(numIn(e.target.value))} onKeyDown={(e) => e.key === "Enter" && saveOrigPrice()} inputMode="decimal" placeholder="e.g. 66054" style={{ ...inp, minHeight: 44 }} />
+                      {Number(numIn(origDraft)) > 0 && Number(numIn(origDraft)) !== Number(j.price || 0) && <div style={{ fontSize: 12.5, color: T.textSub }}>{money(j.price)} → <b style={{ color: T.text }}>{money(Number(numIn(origDraft)))}</b> · new total {money(total - Number(j.price || 0) + Number(numIn(origDraft)))}. {org?.name || "The contractor"} will be notified.</div>}
+                      <div style={{ display: "flex", gap: 7 }}>
+                        <button onClick={saveOrigPrice} style={{ ...goldBtn(Number(numIn(origDraft)) > 0), minHeight: 44, flex: 1 }}>✓ Confirm</button>
+                        <button onClick={() => setOrigDraft(null)} style={{ ...ghostBtn, minHeight: 44 }}>Cancel</button>
+                      </div>
+                    </div>}
+                {(j.priceHistory || []).length > 0 && origDraft == null && (() => { const h = j.priceHistory[j.priceHistory.length - 1]; return <div style={{ fontSize: 11.5, color: T.textTert, padding: "0 17px 8px" }}>Changed from {money(h.from)}{h.at ? ` · ${fmtDate(h.at)}` : ""}{h.by ? ` · ${h.by.split(" ")[0]}` : ""}</div>; })()}
                 {(j.changeOrders || []).map((c) => (
                   <div key={c.id} style={{ display: "flex", justifyContent: "space-between", gap: 10, fontSize: 13, padding: "10px 17px", borderTop: HAIR }}>
                     <span style={{ color: T.textSub, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>+ {c.label || "Change order"}{c.date ? ` · ${fmtDate(c.date)}` : ""}{c.by ? ` · ${c.by.split(" ")[0]}` : ""}</span><b style={{ flexShrink: 0, fontVariantNumeric: "tabular-nums" }}>{money(c.amount)}</b>

@@ -15539,6 +15539,26 @@ const qbStore={
   spendAt:Object.fromEntries(Object.entries(qbCache.get("spend",{})).filter(([,v])=>v&&v.at).map(([k,v])=>[k,v.at])),
   throttled:false, syncedAt:qbCache.get("accountsAt",null), // Intuit monthly cap hit; when balances last truly synced
 };
+// 🔄 Refresh old deals (Elie 12/14/26): when each deal's payment list (the
+// transactions behind auto debt service / rehab / draws) was last pulled.
+// The P&L's own stamp is spendAt above; a deal is as old as the older of the two.
+qbStore.dealAt=qbCache.get("dealAt",{});
+function qbNoteDealAt(propId,at){
+  if(propId==null||!at)return;
+  qbStore.dealAt={...qbStore.dealAt,[propId]:at};qbCache.set("dealAt",qbStore.dealAt);
+}
+// One deal's P&L, straight from QuickBooks (fresh=1) — awaited, so the refresh
+// sheet can tick each deal off as it lands. Same storage as the scanner.
+async function qbPullPnlNow(p){
+  const id=String(p.qbProjectId||"");if(!id)return null;
+  const tier=qbSpendTier(p.status)||"day";
+  const d=await qbAuthFetch(`/api/quickbooks/pnl?customerId=${encodeURIComponent(id)}&tier=${tier}&fresh=1`);
+  const at=(d&&d.cachedAt)||Date.now();
+  qbStore.spend={...qbStore.spend,[id]:{loading:false,at,allIn:(d?.expenses||0)+(d?.cogs||0),pnl:d}};
+  qbStore.spendAt[id]=at;
+  qbCache.set("spend",slimSpend(qbStore.spend));
+  return d;
+}
 const qbNotify=()=>{qbStore.subs.forEach(fn=>{try{fn();}catch{/* ignore */}});};
 async function qbRefreshAccounts(force){
   if(!qbStore.connected||qbStore.refreshing)return;
@@ -15658,6 +15678,7 @@ function useQB(){
     throttled:qbStore.throttled,
     syncedAt:qbStore.syncedAt,
     spendAt:qbStore.spendAt,
+    dealAt:qbStore.dealAt,
     scanning:qbStore.scanning,
     usage:qbStore.usage||null,
     requestSpend:qbRequestSpend,
@@ -15713,9 +15734,10 @@ function QbPausedNote(){
 // button that goes and gets it now. Shows the OLDEST stamp on screen, since
 // that is the honest answer to "how current is this page".
 function QbFreshness({props}){
-  const {connected,syncedAt,spendAt,scanning,refreshing,refresh}=useQB();
+  const {connected,syncedAt,spendAt,dealAt,scanning,refreshing,refresh}=useQB();
   if(!connected)return null;
-  const stamps=[syncedAt,...(props||[]).map(p=>p.qbProjectId&&spendAt&&spendAt[p.qbProjectId])].filter(Boolean);
+  // dealAt = each deal's payment ledger (auto pins), the piece that went stale (Elie 12/14/26).
+  const stamps=[syncedAt,...(props||[]).map(p=>p.qbProjectId&&spendAt&&spendAt[p.qbProjectId]),...(props||[]).map(p=>p.qbProjectId&&dealAt&&dealAt[p.id])].filter(Boolean);
   const oldest=stamps.length?Math.min(...stamps):null;
   const when=oldest?new Date(oldest).toLocaleString("en-US",{timeZone:"America/New_York",month:"short",day:"numeric",hour:"numeric",minute:"2-digit",timeZoneName:"short"}):null;
   const busy=!!(scanning||refreshing);
@@ -16411,6 +16433,25 @@ const dmHoldbackOf=(p)=>{const raw=p.constrHoldback;const pins=bsSum(p.qbHoldbac
 // reserve / construction), the reserve runway, and the true-equity bottom line
 // with credit counted exactly once. Balances live from QuickBooks; the splits
 // are Elie's intent, typed once per deal.
+// Auto draws rule, shared by the selected deal and the 🔄 refresh sheet: every
+// credit on a bank-job mortgage account is a draw, except the loan's own
+// recording (per account, the earliest credit when it's also the largest) and
+// the hand-excluded ones.
+function drawAutoFrom(txns,ex){
+  const credits=(txns||[]).filter(t=>(Number(t.amount)||0)>0);
+  const byAcct={};
+  credits.forEach(t=>{const k=String(t.account||"");(byAcct[k]=byAcct[k]||[]).push(t);});
+  const orig=new Set();
+  Object.values(byAcct).forEach(list=>{
+    const first=[...list].sort((x,y)=>String(x.date||"").localeCompare(String(y.date||"")))[0];
+    const max=Math.max(...list.map(t=>Number(t.amount)||0));
+    if(first&&(Number(first.amount)||0)>=max)orig.add(txKey(first));
+  });
+  return credits.filter(t=>!txIn(orig,t))
+    .map(t=>({date:t.date,type:t.type,num:t.num,vendor:t.vendor,memo:t.memo,account:t.account,amount:t.amount,lineKey:t.lineKey}))
+    .filter(t=>!txIn(ex,t));
+}
+const drawAcctIdsOf=(p)=>(p.qbLoanAccounts||[]).map(String).filter(id=>!((p.qbConstrIds||[]).map(String).includes(id))&&!((p.qbLocPotIds||[]).map(String).includes(id)));
 function FinDealMoney({bsProps,accounts,spend,updateProp,canEdit,holdbackOf,onClose,inline=false,initialSelId=null,isMobile=false}){
   // v3 — the OLD balance-sheet table, extended. Storage IS the old fields
   // (qbLoanAccounts/qbLoanCustom/qbLocPotIds/qbFloatTxns/qbFloatCustom/
@@ -16419,7 +16460,7 @@ function FinDealMoney({bsProps,accounts,spend,updateProp,canEdit,holdbackOf,onCl
   // ("all" | "custom") + dmReserveAmt for the left-in-the-pot choice.
   const[selId,setSelId]=useState(initialSelId);
   const[bsRef,bsW]=useElWidth(); // 📐 narrower deal list when the page is tight (iPhone Duo sideways)
-  const {txnsFresh}=useQB(); // bumped by ↻ - the lists below re-pull live when it moves
+  const {txnsFresh,spendAt:qbSpendAt,dealAt:qbDealAt,usage:qbUsage,connected:qbOn}=useQB(); // txnsFresh: bumped by ↻ - the lists below re-pull live when it moves
   const liveQ=()=>txnsFresh&&Date.now()-txnsFresh<120000?"&fresh=1":"";
   const[bsJump,setBsJump]=useState(null); // tap the BS title → jump to this property's page/showings/chat
   const[listQ,setListQ]=useState(""); // property search in the left list
@@ -16457,7 +16498,7 @@ function FinDealMoney({bsProps,accounts,spend,updateProp,canEdit,holdbackOf,onCl
     let alive=true;setAutoTxns(null);
     // `false` on failure, never [] - see the same guard in the financing popup:
     // the writers below would otherwise erase every pinned payment.
-    qbAuthFetch(`/api/quickbooks/transactions?customerId=${encodeURIComponent(p.qbProjectId)}${liveQ()}`).then(d=>{if(alive)setAutoTxns(Array.isArray(d&&d.items)?d.items:false);}).catch(()=>{if(alive)setAutoTxns(false);});
+    qbAuthFetch(`/api/quickbooks/transactions?customerId=${encodeURIComponent(p.qbProjectId)}${liveQ()}`).then(d=>{if(Array.isArray(d&&d.items))qbNoteDealAt(p.id,d.cachedAt||Date.now());if(alive)setAutoTxns(Array.isArray(d&&d.items)?d.items:false);}).catch(()=>{if(alive)setAutoTxns(false);});
     return ()=>{alive=false;};
   },[selId,selForAuto&&selForAuto.qbDebtAuto,selForAuto&&selForAuto.dmRehabAuto,txnsFresh]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(()=>{
@@ -16499,40 +16540,155 @@ function FinDealMoney({bsProps,accounts,spend,updateProp,canEdit,holdbackOf,onCl
   // will. Same pin rule, same txListSame guard, a few at a time.
   const bsPropsRef=useRef(bsProps);bsPropsRef.current=bsProps;
   const sweepKey=bsProps.map(p=>`${p.id}:${p.qbDebtAuto?1:0}${p.dmRehabAuto?1:0}:${p.qbProjectId||""}`).join(",");
+  // Auto debt-service + auto rehab pins for ONE deal from its fresh ledger —
+  // the sweep below and the 🔄 refresh sheet both use it.
+  const pinOne=(id,txns)=>{
+    const p=(bsPropsRef.current||[]).find(x=>String(x.id)===String(id)); if(!p||!Array.isArray(txns))return;
+    const row=(t)=>({date:t.date,type:t.type,num:t.num,vendor:t.vendor,memo:t.memo,account:t.account,amount:t.amount,lineKey:t.lineKey});
+    if(p.qbDebtAuto){
+      const mig=txMigrateEx(p.qbDebtExcluded||[],txns); if(mig)updateProp(p.id,"qbDebtExcluded",mig);
+      const ex=new Set(mig||p.qbDebtExcluded||[]);
+      const auto=txns.filter(t=>qbBucket(t.account)==="debt"&&!txIn(ex,t)).map(row);
+      if(!txListSame(p.qbDebtTxns||[],auto))updateProp(p.id,"qbDebtTxns",auto);
+    }
+    if(p.dmRehabAuto){
+      const mig=txMigrateEx(p.dmRehabExcluded||[],txns); if(mig)updateProp(p.id,"dmRehabExcluded",mig);
+      const ex=new Set(mig||p.dmRehabExcluded||[]);
+      const auto=txns.filter(t=>qbBucket(t.account)==="rehab"&&!txIn(ex,t)).map(row);
+      if(!txListSame(p.dmConstrSpentTxns||[],auto))updateProp(p.id,"dmConstrSpentTxns",auto);
+    }
+  };
   useEffect(()=>{
     let alive=true;
     const queue=bsProps.filter(p=>p.qbProjectId&&(p.qbDebtAuto||p.dmRehabAuto)&&String(p.id)!==String(selId)).map(p=>p.id);
     if(!queue.length)return;
     const live=liveQ();
-    const pinOne=(id,txns)=>{
-      const p=(bsPropsRef.current||[]).find(x=>String(x.id)===String(id)); if(!p||!Array.isArray(txns))return;
-      const row=(t)=>({date:t.date,type:t.type,num:t.num,vendor:t.vendor,memo:t.memo,account:t.account,amount:t.amount,lineKey:t.lineKey});
-      if(p.qbDebtAuto){
-        const mig=txMigrateEx(p.qbDebtExcluded||[],txns); if(mig)updateProp(p.id,"qbDebtExcluded",mig);
-        const ex=new Set(mig||p.qbDebtExcluded||[]);
-        const auto=txns.filter(t=>qbBucket(t.account)==="debt"&&!txIn(ex,t)).map(row);
-        if(!txListSame(p.qbDebtTxns||[],auto))updateProp(p.id,"qbDebtTxns",auto);
-      }
-      if(p.dmRehabAuto){
-        const mig=txMigrateEx(p.dmRehabExcluded||[],txns); if(mig)updateProp(p.id,"dmRehabExcluded",mig);
-        const ex=new Set(mig||p.dmRehabExcluded||[]);
-        const auto=txns.filter(t=>qbBucket(t.account)==="rehab"&&!txIn(ex,t)).map(row);
-        if(!txListSame(p.dmConstrSpentTxns||[],auto))updateProp(p.id,"dmConstrSpentTxns",auto);
-      }
-    };
     const worker=async()=>{
       while(alive&&queue.length){
         const id=queue.shift();
         const p=(bsPropsRef.current||[]).find(x=>String(x.id)===String(id)); if(!p)continue;
         try{
           const d=await qbAuthFetch(`/api/quickbooks/transactions?customerId=${encodeURIComponent(p.qbProjectId)}${live}`);
-          if(alive&&Array.isArray(d&&d.items))pinOne(id,d.items); // a failed pull never touches the pins
+          if(alive&&Array.isArray(d&&d.items)){pinOne(id,d.items);qbNoteDealAt(id,d.cachedAt||Date.now());} // a failed pull never touches the pins
         }catch{ /* keep what's pinned */ }
       }
     };
     for(let i=0;i<3;i++)worker();
     return()=>{alive=false;};
   },[sweepKey,txnsFresh]); // eslint-disable-line react-hooks/exhaustive-deps
+  // ── 🔄 Refresh old deals (Elie 12/14/26) ─────────────────────────────────
+  // To save Intuit calls, a deal's numbers are kept up to a day or two (6x that
+  // past 80% of the month's budget), so older deals drift - e.g. a reserve read
+  // negative until the deal was opened and refreshed by hand. One sheet lists
+  // every deal with how old its numbers are; tick the old ones and pull them
+  // all fresh: P&L, the payment ledger (auto debt service / rehab pins) and the
+  // draw accounts, two deals at a time.
+  const[refOpen,setRefOpen]=useState(false);
+  const[refPick,setRefPick]=useState({});   // propId → ticked
+  const[refState,setRefState]=useState({}); // propId → "wait"|"busy"|"done"|"err"
+  const[refRunning,setRefRunning]=useState(false);
+  const pulledAt=(p)=>{const xs=[p.qbProjectId&&qbSpendAt&&qbSpendAt[String(p.qbProjectId)],qbDealAt&&qbDealAt[p.id]].filter(Boolean);return xs.length?Math.min(...xs):null;};
+  const ageDays=(t)=>{if(!t)return null;const d0=etDayStart(0);return t>=d0?0:Math.ceil((d0-t)/86400000);};
+  const ageLabel=(t)=>{const d=ageDays(t);if(d==null)return "Not pulled yet";const when=new Date(t).toLocaleDateString("en-US",{timeZone:"America/New_York",month:"short",day:"numeric"});return `Pulled ${d===0?"today":d===1?"yesterday":`${when} · ${d} days ago`}`;};
+  const ageColor=(t)=>{const d=ageDays(t);return d==null||d>=2?"#B45309":d===0?"#15803D":T.textSub;};
+  const refList=bsProps.filter(p=>p.qbProjectId);
+  const isOld=(p)=>{const d=ageDays(pulledAt(p));return d==null||d>=2;};
+  const oldCount=refList.filter(isOld).length;
+  const openRefresh=()=>{setRefState({});setRefPick(Object.fromEntries(refList.filter(isOld).map(p=>[p.id,true])));setRefOpen(true);};
+  const pinDraws=(id,txns)=>{
+    const p=(bsPropsRef.current||[]).find(x=>String(x.id)===String(id));if(!p||!p.dmDrawAuto||!Array.isArray(txns))return;
+    const mig=txMigrateEx(p.dmDrawExcluded||[],txns);if(mig)updateProp(p.id,"dmDrawExcluded",mig);
+    const auto=drawAutoFrom(txns,new Set(mig||p.dmDrawExcluded||[]));
+    if(!txListSame(p.qbDrawTxns||[],auto))updateProp(p.id,"qbDrawTxns",auto);
+  };
+  const runRefresh=async()=>{
+    const ids=refList.filter(p=>refPick[p.id]).map(p=>p.id);
+    if(!ids.length||refRunning)return;
+    setRefRunning(true);
+    setRefState(Object.fromEntries(ids.map(id=>[id,"wait"])));
+    qbRefreshAccounts(true); // loan + credit-line balances, once for everyone
+    const queue=[...ids];
+    const one=async(id)=>{
+      const p=(bsPropsRef.current||[]).find(x=>String(x.id)===String(id));if(!p||!p.qbProjectId)return;
+      setRefState(s=>({...s,[id]:"busy"}));
+      let ok=true;
+      try{const d=await qbPullPnlNow(p);if(!d||d.stale)ok=false;}catch{ok=false;}
+      try{
+        const d=await qbAuthFetch(`/api/quickbooks/transactions?customerId=${encodeURIComponent(p.qbProjectId)}&fresh=1`);
+        if(Array.isArray(d&&d.items)){pinOne(id,d.items);qbNoteDealAt(id,d.cachedAt||Date.now());if(d.stale)ok=false;}else ok=false;
+      }catch{ok=false;}
+      if(p.dmDrawAuto){
+        const accts=drawAcctIdsOf(p);
+        if(accts.length){
+          // Any one account failing = leave the draws alone (a short list would unpin real draws).
+          const rs=await Promise.all(accts.map(aid=>qbAuthFetch(`/api/quickbooks/account-txns?account=${encodeURIComponent(aid)}&fresh=1`).then(d=>Array.isArray(d&&d.items)?d.items.map(t=>({...t,account:t.account||nameOf(aid)})):null).catch(()=>null)));
+          if(rs.some(r=>r==null))ok=false;else pinDraws(id,rs.flat());
+        }
+      }
+      setRefState(s=>({...s,[id]:ok?"done":"err"}));
+    };
+    const worker=async()=>{while(queue.length)await one(queue.shift());};
+    await Promise.all([worker(),worker()]);
+    qbNotify();
+    setRefPick({});setRefRunning(false);
+  };
+  const refPop=refOpen&&(()=>{
+    const picked=refList.filter(p=>refPick[p.id]).length;
+    const states=Object.values(refState);const doneN=states.filter(x=>x==="done"||x==="err").length;
+    const pct=qbUsage&&qbUsage.limit?Math.round((qbUsage.used/qbUsage.limit)*100):null;
+    const seg=(on)=>({padding:"6px 12px",minHeight:32,borderRadius:16,border:"none",background:on?"#fff":"transparent",boxShadow:on?"0 1px 3px rgba(0,0,0,0.12)":"none",fontSize:12,fontWeight:700,color:T.text,cursor:"pointer",fontFamily:"inherit",whiteSpace:"nowrap"});
+    const allOn=refList.length>0&&picked===refList.length;
+    const oldOn=picked>0&&picked===oldCount&&refList.filter(isOld).every(p=>refPick[p.id]);
+    let last=null;
+    return(
+      <div onClick={()=>{if(!refRunning)setRefOpen(false);}} style={{position:"fixed",inset:0,background:"rgba(0,0,0,0.45)",zIndex:472,display:"flex",alignItems:"center",justifyContent:"center",padding:14,boxSizing:"border-box",backdropFilter:"blur(4px)"}}>
+        <div onClick={e=>e.stopPropagation()} style={{background:"#fff",borderRadius:18,width:"min(480px,97vw)",maxHeight:"88vh",display:"flex",flexDirection:"column",overflow:"hidden",boxShadow:"0 14px 44px rgba(0,0,0,0.22)"}}>
+          <div style={{padding:"13px 16px 11px",borderBottom:"1px solid rgba(0,0,0,0.08)",flexShrink:0}}>
+            <div style={{display:"flex",alignItems:"center",gap:8}}>
+              <span style={{fontSize:17}}>🔄</span>
+              <div style={{flex:1,minWidth:0}}><b style={{fontSize:15}}>Refresh from QuickBooks</b><div style={{fontSize:11,color:T.textTert,marginTop:1}}>Pull each deal's numbers fresh — P&L, payments, draws</div></div>
+              <button onClick={()=>setRefOpen(false)} disabled={refRunning} aria-label="Close" style={{background:"none",border:"none",fontSize:20,color:T.textTert,cursor:refRunning?"default":"pointer",lineHeight:1,minWidth:36,minHeight:36,opacity:refRunning?0.35:1}}>×</button>
+            </div>
+            <div style={{display:"flex",alignItems:"center",gap:8,marginTop:10,flexWrap:"wrap"}}>
+              <div style={{display:"inline-flex",gap:2,padding:2,borderRadius:18,background:"rgba(118,118,128,0.12)"}}>
+                <button disabled={refRunning} onClick={()=>setRefPick(Object.fromEntries(refList.filter(isOld).map(p=>[p.id,true])))} style={seg(oldOn)}>Old ones ({oldCount})</button>
+                <button disabled={refRunning} onClick={()=>setRefPick(Object.fromEntries(refList.map(p=>[p.id,true])))} style={seg(allOn&&!oldOn)}>All ({refList.length})</button>
+                <button disabled={refRunning} onClick={()=>setRefPick({})} style={seg(picked===0)}>None</button>
+              </div>
+              {pct!=null&&<span style={{fontSize:11,color:pct>=80?"#B45309":T.textTert}}>{pct}% of this month's QuickBooks limit used</span>}
+            </div>
+          </div>
+          <div style={{flex:1,overflowY:"auto"}}>
+            {!refList.length&&<div style={{padding:"24px 16px",textAlign:"center",fontSize:13,color:T.textTert}}>No deals are linked to a QuickBooks project yet.</div>}
+            {refList.map(p=>{
+              const t=pulledAt(p);const on=!!refPick[p.id];const st=refState[p.id];
+              const hdr=p.status!==last?p.status:null;last=p.status;
+              return(<Fragment key={p.id}>
+                {hdr&&<div style={{padding:"9px 16px 5px",fontSize:10.5,fontWeight:800,color:T.textTert,textTransform:"uppercase",letterSpacing:"0.06em",background:T.bg}}>{hdr}</div>}
+                <div onClick={()=>{if(!refRunning)setRefPick(x=>({...x,[p.id]:!on}));}} style={{display:"flex",alignItems:"center",gap:10,padding:"8px 16px 8px 10px",borderBottom:`1px solid ${T.border}`,cursor:refRunning?"default":"pointer",minHeight:52,boxSizing:"border-box"}}>
+                  <span style={{width:44,height:44,flexShrink:0,display:"flex",alignItems:"center",justifyContent:"center"}}>
+                    <span style={{width:22,height:22,borderRadius:"50%",boxSizing:"border-box",border:on?"none":"1.5px solid #C7C7CC",background:on?T.gold:"transparent",color:"#fff",fontSize:13,fontWeight:800,display:"flex",alignItems:"center",justifyContent:"center",lineHeight:1}}>{on?"✓":""}</span>
+                  </span>
+                  <span style={{flex:1,minWidth:0}}>
+                    <span style={{display:"block",fontSize:13.5,fontWeight:700,color:T.text,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{p.address}</span>
+                    <span style={{display:"block",fontSize:11,color:st==="done"?"#15803D":ageColor(t),marginTop:1}}>{st==="done"?"Pulled just now":ageLabel(t)}</span>
+                  </span>
+                  <span style={{flexShrink:0,fontSize:11.5,fontWeight:700,color:st==="done"?"#15803D":st==="err"?T.red:T.textTert,whiteSpace:"nowrap"}}>{st==="busy"?"Pulling…":st==="wait"?"Waiting":st==="done"?"✓ Updated":st==="err"?"⚠ Try again":""}</span>
+                </div>
+              </Fragment>);
+            })}
+            {bsProps.length>refList.length&&<div style={{padding:"10px 16px 14px",fontSize:11,color:T.textTert}}>{bsProps.length-refList.length} deal{bsProps.length-refList.length===1?" isn't":"s aren't"} linked to a QuickBooks project, so there's nothing to pull.</div>}
+          </div>
+          <div style={{padding:"10px 16px 14px",borderTop:"1px solid rgba(0,0,0,0.08)",flexShrink:0}}>
+            <button onClick={runRefresh} disabled={refRunning||!picked||qbOn===false} style={{width:"100%",minHeight:46,borderRadius:23,border:"none",background:refRunning||!picked?"#E5E5EA":T.gold,color:refRunning||!picked?T.textTert:"#fff",fontSize:14.5,fontWeight:800,cursor:refRunning||!picked?"default":"pointer",fontFamily:"inherit"}}>
+              {refRunning?`Refreshing… ${doneN} of ${states.length}`:picked?`🔄 Refresh ${picked} deal${picked===1?"":"s"}`:"Pick the deals to refresh"}
+            </button>
+            <div style={{fontSize:10.5,color:T.textTert,textAlign:"center",marginTop:6}}>About 2–3 QuickBooks calls per deal{qbOn===false?" · QuickBooks isn't connected":""}</div>
+          </div>
+        </div>
+      </div>
+    );
+  })();
   // Auto draws (dmDrawAuto): every credit that raises a BANK-job mortgage
   // account counts as a draw automatically (from the account's General Ledger),
   // minus hand-excluded ones (dmDrawExcluded, by txKey).
@@ -16540,7 +16696,7 @@ function FinDealMoney({bsProps,accounts,spend,updateProp,canEdit,holdbackOf,onCl
   useEffect(()=>{
     const p=selForAuto;
     if(!p||!p.dmDrawAuto){setDrawAcctTxns(null);return;}
-    const ids=(p.qbLoanAccounts||[]).map(String).filter(id=>!((p.qbConstrIds||[]).map(String).includes(id))&&!((p.qbLocPotIds||[]).map(String).includes(id)));
+    const ids=drawAcctIdsOf(p);
     if(!ids.length){setDrawAcctTxns([]);return;}
     let alive=true;setDrawAcctTxns(null);
     // Any ONE account failing poisons the whole pull: a short merged list would
@@ -16558,18 +16714,7 @@ function FinDealMoney({bsProps,accounts,spend,updateProp,canEdit,holdbackOf,onCl
     // The loan's original recording is a credit too — per account, drop the
     // earliest credit when it's also the largest (that's the mortgage itself,
     // not a draw), so auto never counts the principal as draw money.
-    const credits=drawAcctTxns.filter(t=>(Number(t.amount)||0)>0);
-    const byAcct={};
-    credits.forEach(t=>{const k=String(t.account||"");(byAcct[k]=byAcct[k]||[]).push(t);});
-    const orig=new Set();
-    Object.values(byAcct).forEach(list=>{
-      const first=[...list].sort((x,y)=>String(x.date||"").localeCompare(String(y.date||"")))[0];
-      const max=Math.max(...list.map(t=>Number(t.amount)||0));
-      if(first&&(Number(first.amount)||0)>=max)orig.add(txKey(first));
-    });
-    const auto=credits.filter(t=>!txIn(orig,t))
-      .map(t=>({date:t.date,type:t.type,num:t.num,vendor:t.vendor,memo:t.memo,account:t.account,amount:t.amount,lineKey:t.lineKey}))
-      .filter(t=>!txIn(ex,t));
+    const auto=drawAutoFrom(drawAcctTxns,ex);
     const cur=p.qbDrawTxns||[];
     const same=txListSame(cur,auto);
     if(!same)updateProp(p.id,"qbDrawTxns",auto);
@@ -17556,7 +17701,10 @@ function FinDealMoney({bsProps,accounts,spend,updateProp,canEdit,holdbackOf,onCl
                 <button onClick={()=>setBulkOpen(true)} title="⚙ Bank accounts — every property at once" style={capsSeg()}><GearIcon size={16}/></button>
               </div>}
             </div>
-            <div style={{fontSize:11.5,color:T.textSub,marginTop:1}}>Live from QuickBooks — tap a deal</div>
+            <div style={{display:"flex",alignItems:"center",gap:8,marginTop:2}}>
+              <div style={{flex:1,minWidth:0,fontSize:11.5,color:T.textSub,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>Live from QuickBooks</div>
+              {qbOn&&<button onClick={openRefresh} title="Pull fresh QuickBooks numbers for old deals" style={{flexShrink:0,display:"inline-flex",alignItems:"center",gap:4,padding:"5px 11px",minHeight:30,borderRadius:15,border:"none",background:T.goldLight,color:"#8a6d1f",fontSize:12,fontWeight:800,cursor:"pointer",fontFamily:"inherit",whiteSpace:"nowrap"}}>🔄 Refresh{oldCount>0?<span style={{background:"#B45309",color:"#fff",borderRadius:9,padding:"1px 6px",fontSize:10.5,fontWeight:800}}>{oldCount} old</span>:null}</button>}
+            </div>
             <input value={listQ} onChange={e=>setListQ(e.target.value)} placeholder="🔍 Search properties…" style={{width:"100%",marginTop:9,padding:"7px 11px",borderRadius:9,border:`1px solid ${T.border}`,fontSize:12.5,outline:"none",fontFamily:"inherit",boxSizing:"border-box",background:T.bg,color:T.text}}/>
           </div>
           <div style={{flex:1,overflowY:"auto"}}>
@@ -17573,6 +17721,7 @@ function FinDealMoney({bsProps,accounts,spend,updateProp,canEdit,holdbackOf,onCl
                     <span style={{display:"block",fontSize:10,fontWeight:800,color:T.textTert,textTransform:"uppercase",letterSpacing:"0.04em"}}>{c.upfront?"Funds left":"Int. reserve"}</span>
                     <span style={{display:"block",fontSize:12.5,fontWeight:800,color:(c.upfront?(c.leftover||0):c.left)>=0?"#15803D":T.red}}>{c.upfront?money(c.leftover==null?0:c.leftover):money(c.left)}</span>
                     {!c.upfront&&c.monthlyInt>0&&<span style={{display:"block",fontSize:10.5,color:T.textTert}}>(≈ {(Math.max(0,c.left)/c.monthlyInt).toFixed(1)} mo)</span>}
+                    {p.qbProjectId&&(()=>{const d=ageDays(pulledAt(p));return d!=null&&d>=2?<span style={{display:"block",fontSize:10.5,fontWeight:600,color:"#B45309"}}>{d} days old</span>:null;})()}
                   </span>
                 </button>
               </Fragment>);
@@ -17595,7 +17744,7 @@ function FinDealMoney({bsProps,accounts,spend,updateProp,canEdit,holdbackOf,onCl
         )}
         {txPicker}
         {drawInPop}
-        {dsPop}{floatPop}
+        {dsPop}{floatPop}{refPop}
         {selP&&dealPopups(selP)}
         {selP&&setupSheet(selP)}
         {bulkOpen&&(

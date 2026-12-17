@@ -962,16 +962,27 @@ const hasInhouseRows=(items)=>(items||[]).some(i=>i.inhouse||i.autoType==="flatf
 // ones I have right now have that same formula"). Flat fee right after the
 // commission; staging / pictures / pre-list / misc only when no line by that
 // name exists; an untouched $2,000 Miscellaneous drops to $1,000.
-function addInhousePackage(prev){
-  const titles=prev.map(i=>String(i.title||"").toLowerCase());
+// The package lines this list doesn't have yet (matched by name, flat fee by type).
+function inhouseMissing(prev){
+  const titles=(prev||[]).map(i=>String(i.title||"").toLowerCase());
   const has=(f)=>titles.some(f);
   // Fixed ids: two devices adding the package at the same moment merge into
   // the SAME lines instead of doubling them (Elie 10/30/26 — every line twice).
-  const add=[{id:"ih-flatfee",title:"Listing flat fee",autoType:"flatfee",auto:true,resp:"Seller Pays",inhouse:true,amountOverride:""}];
+  const add=[];
+  if(!(prev||[]).some(i=>i.autoType==="flatfee"))add.push({id:"ih-flatfee",title:"Listing flat fee",autoType:"flatfee",auto:true,resp:"Seller Pays",inhouse:true,amountOverride:""});
   if(!has(t=>t.includes("staging")))add.push({id:"ih-staging",title:"Staging",autoType:null,auto:false,resp:"Seller Pays",amount:"2500",inhouse:true});
   if(!has(t=>t.includes("picture")||t.includes("boost")||t.includes("marketing")))add.push({id:"ih-pictures",title:"Pictures / boosting & marketing",autoType:null,auto:false,resp:"Seller Pays",amount:"1000",inhouse:true});
-  if(!has(t=>t.includes("pre-list")||t.includes("prelist")||t.includes("pre list")))add.push({id:"ih-prelist",title:"Pre-list inspection",autoType:null,auto:false,resp:"Seller Pays",amount:"550",inhouse:true});
+  if(!has(t=>t.includes("pre-list")||t.includes("prelist")||t.includes("pre list")||t.includes("pre-inspect")||t.includes("preinspect")||t.includes("pre inspect")))add.push({id:"ih-prelist",title:"Pre-list inspection",autoType:null,auto:false,resp:"Seller Pays",amount:"550",inhouse:true});
   if(!has(t=>t.includes("misc")))add.push({id:"ih-misc",title:"Miscellaneous",autoType:null,auto:false,resp:"Seller Pays",amount:"1000",inhouse:true});
+  return add;
+}
+// Lines that only belong to an in-house listing (Elie 12/17/26): the flat fee
+// and our own pictures/marketing. Staging, the pre-list inspection and
+// Miscellaneous stay at any commission.
+const inhouseOnly=(i)=>i.autoType==="flatfee"||(i.inhouse&&/picture|boost|marketing/i.test(i.title||""));
+const insertAfterCommission=(prev,add)=>{const out=[...prev];const ci=out.findIndex(i=>i.autoType==="commission");out.splice(ci<0?out.length:ci+1,0,...add);return out;};
+function addInhousePackage(prev){
+  const add=inhouseMissing(prev);
   const ci=prev.findIndex(i=>i.autoType==="commission");
   const lowered=prev.some(i=>!i.auto&&/misc/i.test(i.title||"")&&String(i.amount)==="2000");
   const out=prev.map(i=>!i.auto&&/misc/i.test(i.title||"")&&String(i.amount)==="2000"?{...i,amount:"1000"}:i);
@@ -1019,19 +1030,36 @@ function SellingCostsPopup({items, salePrice, currentResp, onChange, onClose, bl
   // it. After a save, edits and deletions always win (inhouseApplied).
   const commPctNow=(()=>{const c=loc.find(i=>i.autoType==="commission");return c?parseFloat(c.commissionPct)||0:0;})();
   const hasIH=loc.some(i=>i.inhouse||i.autoType==="flatfee");
+  // ↔ Flipping the commission across 3% ASKS (Elie 12/17/26): back to 3% or
+  // less → "Add these back?" with whatever package lines are missing; over 3%
+  // → "Take these off?" for the in-house-only lines (flat fee, pictures).
+  // Staging, pre-list inspection and Miscellaneous stay either way. Waits
+  // 700 ms after typing so "2 → (blank) → 4" counts as one change.
+  const zoneOf=(p)=>p>0&&p<=3?"in":p>3?"out":null;
+  const zoneRef=useRef(zoneOf(commPctNow));
+  const locRef=useRef(loc);locRef.current=loc;
+  const[ihAsk,setIhAsk]=useState(null); // {kind:"add"|"remove", lines:[…]}
+  useEffect(()=>{
+    const z=zoneOf(commPctNow);
+    if(!z||z===zoneRef.current)return;
+    const t=setTimeout(()=>{
+      const prevZone=zoneRef.current;zoneRef.current=z;
+      if(!prevZone)return;
+      const cur=locRef.current;
+      if(z==="in"){const miss=inhouseMissing(cur);if(miss.length)setIhAsk({kind:"add",lines:miss});else setIhAsk(null);}
+      else{const off=cur.filter(inhouseOnly);if(off.length)setIhAsk({kind:"remove",lines:off});else setIhAsk(null);}
+    },700);
+    return()=>clearTimeout(t);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  },[commPctNow]);
+  const answerIh=(yes)=>{
+    const a=ihAsk;setIhAsk(null);if(!yes||!a)return;
+    if(a.kind==="add"){injectedRef.current=true;setLoc(prev=>insertAfterCommission(prev,inhouseMissing(prev)));}
+    else setLoc(prev=>prev.filter(i=>!inhouseOnly(i)));
+  };
   useEffect(()=>{
     if(!allowInhouse)return;
-    if(!(commPctNow>0&&commPctNow<=3)){
-      // Climbed above 3% after this session auto-added the package → take the
-      // auto rows back out (rows he added or edited himself are never touched).
-      if(injectedRef.current&&hasIH){
-        injectedRef.current=false;
-        setLoc(prev=>prev.filter(i=>!(i.inhouse||i.autoType==="flatfee"))
-          .map(i=>miscLoweredRef.current&&!i.auto&&/misc/i.test(i.title||"")&&String(i.amount)==="1000"?{...i,amount:"2000"}:i));
-        miscLoweredRef.current=false;
-      }
-      return;
-    }
+    if(!(commPctNow>0&&commPctNow<=3))return;
     if(injectedRef.current||hasIH)return;
     injectedRef.current=true;
     setLoc(prev=>{
@@ -1060,7 +1088,7 @@ function SellingCostsPopup({items, salePrice, currentResp, onChange, onClose, bl
           <button onClick={onClose} style={{background:"none",border:"none",fontSize:24,color:T.textTert,cursor:"pointer",lineHeight:1,padding:"0 4px"}}>×</button>
         </div>
         <div style={{flex:1,overflowY:"auto",padding:isMobile?"16px 14px":"20px 28px"}}>
-          {hasIH&&<div style={{marginBottom:12,background:"#EAF7EE",border:"1px solid #BFE8CD",borderRadius:12,padding:"9px 13px",fontSize:12,color:"#15803D",lineHeight:1.5}}>🏠 <b>Listed in-house</b> — commission is 3% or less, so the flat fee and prep costs were added automatically. Change or delete any of them; your edits always win.</div>}
+          {hasIH&&commPctNow>0&&commPctNow<=3&&<div style={{marginBottom:12,background:"#EAF7EE",border:"1px solid #BFE8CD",borderRadius:12,padding:"9px 13px",fontSize:12,color:"#15803D",lineHeight:1.5}}>🏠 <b>Listed in-house</b> — commission is 3% or less, so the flat fee and prep costs were added automatically. Change or delete any of them; your edits always win.</div>}
           <div style={COST_LIST}>
             {displayItems.map((item,ix)=>{
               const isNA=item.resp==="N/A"||item.resp==="Maybe";
@@ -1110,6 +1138,35 @@ function SellingCostsPopup({items, salePrice, currentResp, onChange, onClose, bl
           </div>
         </div>
       </div>
+      {ihAsk&&(()=>{
+        const add=ihAsk.kind==="add";
+        const amtOf=(i)=>i.autoType==="flatfee"?(n(i.amountOverride)>0?n(i.amountOverride):INHOUSE_FLAT_FEE(n(salePrice))):n(i.amount);
+        const sum=ihAsk.lines.reduce((t,i)=>t+amtOf(i),0);
+        return(
+          <div onClick={()=>answerIh(false)} style={{position:"absolute",inset:0,display:"flex",alignItems:"center",justifyContent:"center",background:"rgba(0,0,0,0.25)",padding:16,boxSizing:"border-box"}}>
+            <div onClick={e=>e.stopPropagation()} role="dialog" aria-modal="true" style={{background:"#fff",borderRadius:18,width:"min(380px,92vw)",boxShadow:"0 14px 44px rgba(0,0,0,0.25)",overflow:"hidden"}}>
+              <div style={{padding:"18px 18px 10px",textAlign:"center"}}>
+                <div style={{fontSize:26,lineHeight:1}}>{add?"🏠":"🤝"}</div>
+                <div style={{fontSize:16,fontWeight:800,color:T.text,marginTop:8}}>{add?"Listing in-house again?":"Using an outside agent?"}</div>
+                <div style={{fontSize:13,color:T.textSub,marginTop:5,lineHeight:1.45}}>{add?<>Commission is 3% or less. Add these back into your selling costs?</>:<>Commission is over 3%. Take these in-house lines off? Staging and the pre-list inspection stay.</>}</div>
+              </div>
+              <div style={{margin:"4px 16px 0",border:`1px solid ${T.border}`,borderRadius:12,overflow:"hidden"}}>
+                {ihAsk.lines.map((i,ix)=>(
+                  <div key={i.id} style={{display:"flex",alignItems:"center",gap:10,padding:"9px 12px",borderTop:ix?`1px solid ${T.border}`:"none",fontSize:13.5}}>
+                    <span style={{flex:1,minWidth:0,color:T.text,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{i.title}</span>
+                    <span style={{fontWeight:700,color:add?"#15803D":T.red}}>{add?"+":"−"}{fmtD(amtOf(i))}</span>
+                  </div>
+                ))}
+                {ihAsk.lines.length>1&&<div style={{display:"flex",padding:"8px 12px",borderTop:`1px solid ${T.border}`,background:T.bg,fontSize:12.5,fontWeight:700,color:T.textSub}}><span style={{flex:1}}>Total</span><span>{add?"+":"−"}{fmtD(sum)}</span></div>}
+              </div>
+              <div style={{display:"flex",gap:10,padding:16}}>
+                <button onClick={()=>answerIh(false)} style={{flex:1,minHeight:46,borderRadius:23,border:"none",background:T.bg,color:T.text,fontWeight:700,fontSize:14.5,cursor:"pointer",fontFamily:"inherit"}}>No</button>
+                <button onClick={()=>answerIh(true)} style={{flex:1,minHeight:46,borderRadius:23,border:"none",background:T.gold,color:"#fff",fontWeight:800,fontSize:14.5,cursor:"pointer",fontFamily:"inherit"}}>{add?"Yes, add them":"Yes, take them off"}</button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 }

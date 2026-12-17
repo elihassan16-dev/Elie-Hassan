@@ -108,6 +108,22 @@ export async function qbAuthFetch(path) {
     { id: "d3", lineKey: "d3#0", date: "2026-08-07", vendor: "Millville Housing Authority", memo: "HAP", account: "Rental Income:516 High St", section: "Income", type: "Deposit", amount: 2047 },
     { id: "d4", lineKey: "d4#0", date: "2026-09-12", vendor: "City of Millville", memo: "Water & sewer", account: "Utilities", section: "Expenses", type: "Bill Payment", amount: 214.4 },
   ] };
+  // 🏠 Actual holding split preview: 1030 Hanover's QuickBooks holding lines.
+  if (p.includes("/api/quickbooks/transactions") && p.includes("customerId=qb-1003")) return { items: [
+      { id: "h1", lineKey: "h1#0", date: "2026-04-02", vendor: "Elmsure Insurance", memo: "homeowners insurance elmsure", account: "Holding Costs", section: "COGS", type: "Expense", amount: 1980.0 },
+      { id: "h2", lineKey: "h2#0", date: "2026-04-02", vendor: "1030 Hanover Blvd", memo: "taxes", account: "Holding Costs", section: "COGS", type: "Expense", amount: 1240.18 },
+      { id: "h3", lineKey: "h3#0", date: "2026-05-15", vendor: "Pemberton Township", memo: "ORIG CO NAME:PEMBERTON TOWNSH ORIG ID:XXXXXX9161 IND NAME:GOLDST ONE PROPERTIES L PembTWPTax TRN: XXXXXX9164 TC", account: "Holding Costs", section: "COGS", type: "Expense", amount: 176.73 },
+      { id: "h4", lineKey: "h4#0", date: "2026-05-15", vendor: "Pemberton Township", memo: "ORIG CO NAME:PEMBERTON TOWNSH ORIG ID:XXXXXX9161 IND NAME:GOLDST ONE PROPERTIES L PembTWPSewer TRN: XXXXXX9171 TC", account: "Holding Costs", section: "COGS", type: "Expense", amount: 189.78 },
+      { id: "h5", lineKey: "h5#0", date: "2026-06-15", vendor: "Atlantic City Electric", memo: "ORIG CO NAME:AC Electric SDPY ORIG ID:XXXXXX6001 IND NAME :GOLDSTONE PROPERTIES TELEPHONE TRN: XXXXXX0200 TC", account: "Holding Costs", section: "COGS", type: "Expense", amount: 212.4 },
+      { id: "h6", lineKey: "h6#0", date: "2026-07-15", vendor: "Atlantic City Electric", memo: "ORIG CO NAME:AC Electric SDPY ORIG ID:XXXXXX6001 IND NAME :GOLDSTONE PROPERTIES TELEPHONE TRN: XXXXXX0201 TC", account: "Holding Costs", section: "COGS", type: "Expense", amount: 188.1 },
+      { id: "h7", lineKey: "h7#0", date: "2026-08-10", vendor: "Pemberton Township", memo: "ORIG CO NAME:PEMBERTON TOWNSH ORIG ID:XXXXXX9161 IND NAME:GOLDST ONE PROPERTIES L PembTWPTax TRN: XXXXXX3703 TC", account: "Holding Costs", section: "COGS", type: "Expense", amount: 176.73 },
+      { id: "h8", lineKey: "h8#0", date: "2026-08-15", vendor: "South Jersey Gas", memo: "ORIG CO NAME:B2P*SOUTH JERSEY ORIG ID:XXXXXX5574 IND NAME:goldsto ne properties XXXXXX9900 TRN: XXXXXX2375 TC", account: "Holding Costs", section: "COGS", type: "Expense", amount: 34.2 },
+      { id: "h9", lineKey: "h9#0", date: "2026-09-02", vendor: "Highland Park", memo: "ORIG CO NAME:Highland Park ORIG ID:XXXXXX9161 IND NAME:GOLDSTONE PROPERTIES L HighlandParkBoro TRN: XXXXXX3823 TC", account: "Holding Costs", section: "COGS", type: "Expense", amount: 90.39 },
+      { id: "h10", lineKey: "h10#0", date: "2026-10-15", vendor: "Pemberton Township", memo: "ORIG CO NAME:PEMBERTON TOWNSH ORIG ID:XXXXXX9161 IND NAME:elie h assan PembTWPTax TRN: XXXXXX0168 TC", account: "Holding Costs", section: "COGS", type: "Expense", amount: 95.37 },
+      { id: "h11", lineKey: "h11#0", date: "2026-11-10", vendor: "Pemberton Township", memo: "ORIG CO NAME:PEMBERTON TOWNSH ORIG ID:XXXXXX9161 IND NAME:GOLDST ONE PROPERTIES L PembTWPSewer TRN: XXXXXX4131 TC", account: "Holding Costs", section: "COGS", type: "Expense", amount: 189.78 },
+      { id: "h12", lineKey: "h12#0", date: "2026-11-13", vendor: "American Modern Insurance Group", memo: "AmModern Insurance XXX-XXX2644 OH 11/13", account: "Holding Costs", section: "COGS", type: "Expense", amount: 129.98 },
+      { id: "h13", lineKey: "h13#0", date: "2026-11-18", vendor: "1030 Hanover Blvd", memo: "ATM CHECK DEPOSIT 11/18 332 N COUNTY LINE RD JACKSON NJ/Hartord fire insurance company", account: "Holding Costs", section: "COGS", type: "Expense", amount: -362.3 }
+  ] };
   if (p.includes("/api/quickbooks/transactions")) {
     const qd = (n) => { const x = new Date(); x.setDate(x.getDate() - n); return x.toISOString().slice(0, 10); };
     return { items: [

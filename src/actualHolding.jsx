@@ -1,0 +1,194 @@
+// 🏠 Actual Holding Costs pop-up (Elie 12/17/26): everything from QuickBooks
+// EXCEPT property taxes and insurance, which are worked out from the dates
+// (yearly amount × months from purchase to the selling date). Every QuickBooks
+// holding line is listed under Taxes / Insurance / Everything else, and Elie can
+// switch any line. Math lives in lib/holdSplit.js (shared with finProfit).
+import { useEffect, useMemo, useState } from "react";
+import { T } from "./theme";
+import { acHoldingOf, holdLinesFrom, holdLineCat, compactMemo } from "../lib/holdSplit.js";
+
+const money = (v) => `${v < 0 ? "−" : ""}$${Math.round(Math.abs(Number(v) || 0)).toLocaleString("en-US")}`;
+const cents = (v) => `${v < 0 ? "−" : ""}$${Math.abs(Number(v) || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const shortDate = (d) => { if (!d) return ""; const x = new Date(d + "T00:00:00"); return isNaN(x) ? d : x.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "2-digit" }); };
+const CATS = [["tax", "Tax"], ["ins", "Insurance"], ["other", "Other"]];
+
+const cleanMemo = (m) => compactMemo(m);
+
+export function ActualHoldingSheet({ f, projectId, fetchTx, isHolding, isMobile, onSave, onClose }) {
+  const [fix, setFix] = useState(() => ({ ...(f.acHoldFix || {}) }));
+  const [taxYr, setTaxYr] = useState(f.acHoldTaxYr ?? "");
+  const [insYr, setInsYr] = useState(f.acHoldInsYr ?? "");
+  const [calcOff, setCalcOff] = useState(!!f.acHoldCalcOff);
+  const [lines, setLines] = useState(f.acHoldQb ? f.acHoldQb.lines || [] : null);
+  const [fresh, setFresh] = useState(null);        // lines just pulled from QuickBooks
+  const [loading, setLoading] = useState(false);
+  const [typed, setTyped] = useState(String(f.actualHoldingCosts ?? ""));
+  const [open, setOpen] = useState({ tax: true, ins: true, other: false });
+
+  // Pull the project's holding lines (server-cached) so the list is current.
+  useEffect(() => {
+    if (!projectId || !fetchTx) return;
+    let alive = true; setLoading(true);
+    fetchTx(projectId).then((items) => {
+      if (!alive) return;
+      const l = holdLinesFrom(items, isHolding);
+      setFresh(l); setLines(l);
+    }).catch(() => {}).finally(() => { if (alive) setLoading(false); });
+    return () => { alive = false; };
+  }, [projectId]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const draft = useMemo(() => ({
+    ...f, acHoldFix: fix, acHoldTaxYr: taxYr, acHoldInsYr: insYr, acHoldCalcOff: calcOff,
+    ...(lines ? { acHoldQb: { at: Date.now(), lines } } : {}),
+  }), [f, fix, taxYr, insYr, calcOff, lines]);
+  const h = acHoldingOf(draft);
+  const hOn = acHoldingOf({ ...draft, acHoldCalcOff: false });   // the split, even while switched off
+  const canSplit = hOn.canSplit;
+
+  const save = () => {
+    const vals = { acHoldFix: fix, acHoldTaxYr: taxYr, acHoldInsYr: insYr, acHoldCalcOff: calcOff };
+    if (fresh) vals.acHoldQb = { at: Date.now(), lines: fresh };
+    if (canSplit && !f.acHoldSrc) vals.acHoldSrc = "qb";
+    if (!canSplit && typed !== String(f.actualHoldingCosts ?? "")) { vals.actualHoldingCosts = typed; vals.acHoldSrc = "manual"; }
+    onSave(vals); onClose();
+  };
+
+  const months = hOn.months;
+  const groups = { tax: [], ins: [], other: [] };
+  (hOn.lines || []).forEach((l) => groups[l.cat].push(l));
+  const sum = (arr) => arr.reduce((s, l) => s + l.a, 0);
+
+  const card = { background: T.card, borderRadius: 14, border: `1px solid ${T.border}`, overflow: "hidden" };
+  const rowS = (last) => ({ display: "flex", alignItems: "center", gap: 12, padding: "12px 14px", borderBottom: last ? "none" : `1px solid ${T.border}` });
+  const yrIn = { width: 86, padding: "7px 8px", borderRadius: 8, border: `1px solid ${T.border}`, background: T.bg, color: T.text, fontSize: 14, textAlign: "right", fontFamily: "inherit", outline: "none", boxSizing: "border-box" };
+  const seg = (on) => ({ border: "none", borderRadius: 20, padding: "6px 12px", minHeight: 30, fontSize: 12.5, fontWeight: on ? 700 : 500, cursor: "pointer", fontFamily: "inherit", background: on ? T.card : "transparent", color: on ? T.text : T.textSub, boxShadow: on ? "0 1px 3px rgba(0,0,0,0.12)" : "none" });
+  const segWrap = { display: "inline-flex", background: "rgba(118,118,128,0.12)", borderRadius: 22, padding: 2, gap: 2 };
+
+  const partRow = (icon, title, sub, amt, input, last) => (
+    <div style={rowS(last)}>
+      <span style={{ fontSize: 20, width: 26, textAlign: "center", flexShrink: 0 }}>{icon}</span>
+      <div style={{ flex: 1, minWidth: 0 }}>
+        <div style={{ fontSize: 15, fontWeight: 650, color: T.text }}>{title}</div>
+        <div style={{ fontSize: 12.5, color: T.textSub, marginTop: 2, lineHeight: 1.35 }}>{sub}</div>
+        {input}
+      </div>
+      <div style={{ fontSize: 16, fontWeight: 750, color: T.text, fontVariantNumeric: "tabular-nums" }}>{money(amt)}</div>
+    </div>
+  );
+  const yearlyInput = (label, val, set, fromItems) => (
+    <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 8, flexWrap: "wrap" }}>
+      <span style={{ fontSize: 12.5, color: T.textSub }}>{label} per year</span>
+      <input value={val} inputMode="decimal" placeholder={fromItems > 0 ? String(Math.round(fromItems)) : "0"}
+        onChange={(e) => set(e.target.value.replace(/[^\d.]/g, ""))} style={yrIn} />
+      {val !== "" && <button onClick={() => set("")} style={{ border: "none", background: "none", color: T.blue, fontSize: 12.5, cursor: "pointer", fontFamily: "inherit", padding: "6px 2px" }}>Use plan amount</button>}
+    </div>
+  );
+
+  const lineRow = (l, last) => (
+    <div key={l.k} style={{ padding: "10px 14px", borderBottom: last ? "none" : `1px solid ${T.border}` }}>
+      <div style={{ display: "flex", alignItems: "baseline", gap: 10 }}>
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <div style={{ fontSize: 14, fontWeight: 600, color: T.text, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{l.v || cleanMemo(l.m) || "QuickBooks entry"}</div>
+          <div style={{ fontSize: 12, color: T.textTert, marginTop: 1, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{shortDate(l.d)}{l.m ? ` · ${cleanMemo(l.m)}` : ""}</div>
+        </div>
+        <div style={{ fontSize: 14, fontWeight: 650, color: l.a < 0 ? T.green : T.text, fontVariantNumeric: "tabular-nums" }}>{cents(l.a)}</div>
+      </div>
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginTop: 7, gap: 8 }}>
+        <span style={{ fontSize: 11.5, color: l.auto ? T.textTert : T.gold, fontWeight: l.auto ? 500 : 650 }}>{l.auto ? "Sorted automatically" : "You sorted this"}</span>
+        <span style={segWrap}>
+          {CATS.map(([k, lbl]) => (
+            <button key={k} onClick={() => setFix((x) => { const nx = { ...x }; if (holdLineCat(l) === k) delete nx[l.k]; else nx[l.k] = k; return nx; })} style={seg(l.cat === k)}>{lbl}</button>
+          ))}
+        </span>
+      </div>
+    </div>
+  );
+  const groupBlock = (key, title, note) => {
+    const arr = groups[key];
+    return (
+      <div style={{ marginTop: 16 }}>
+        <button onClick={() => setOpen((o) => ({ ...o, [key]: !o[key] }))} style={{ display: "flex", width: "100%", alignItems: "center", justifyContent: "space-between", background: "none", border: "none", padding: "6px 4px", cursor: "pointer", fontFamily: "inherit", minHeight: 44 }}>
+          <span style={{ textAlign: "left" }}>
+            <span style={{ fontSize: 13, fontWeight: 700, color: T.textSub, letterSpacing: "0.02em" }}>{title} ({arr.length})</span>
+            <span style={{ display: "block", fontSize: 12, color: T.textTert, marginTop: 1 }}>{note}</span>
+          </span>
+          <span style={{ fontSize: 14, fontWeight: 700, color: T.textSub, fontVariantNumeric: "tabular-nums" }}>{cents(sum(arr))} <span style={{ color: T.textTert, fontWeight: 500 }}>{open[key] ? "▾" : "▸"}</span></span>
+        </button>
+        {open[key] && arr.length > 0 && <div style={card}>{arr.map((l, i) => lineRow(l, i === arr.length - 1))}</div>}
+      </div>
+    );
+  };
+
+  const taxSub = calcOff ? "From QuickBooks" : hOn.taxCalc ? `${money(hOn.taxYr)}/yr × ${months} months · worked out from the dates` : "No yearly amount yet — using what QuickBooks shows";
+  const insSub = calcOff ? "From QuickBooks" : hOn.insCalc ? `${money(hOn.insYr)}/yr × ${months} months · worked out from the dates` : "No yearly amount yet — using what QuickBooks shows";
+  const planTax = (f.holdingCostItems || []).filter((i) => /tax/i.test(i.title || "")).reduce((s, i) => s + (i.perYear ? Number(i.amount) || 0 : (Number(i.amount) || 0) * 12), 0);
+  const planIns = (f.holdingCostItems || []).filter((i) => /insur/i.test(i.title || "")).reduce((s, i) => s + (i.perYear ? Number(i.amount) || 0 : (Number(i.amount) || 0) * 12), 0);
+
+  return (
+    <div onClick={onClose} style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.45)", display: "flex", alignItems: isMobile ? "flex-end" : "center", justifyContent: "center", zIndex: 300 }}>
+      <div onClick={(e) => e.stopPropagation()} style={{ background: T.bg, borderRadius: isMobile ? "22px 22px 0 0" : 22, width: isMobile ? "100%" : "min(620px,94vw)", maxHeight: isMobile ? "92vh" : "90vh", display: "flex", flexDirection: "column", overflow: "hidden", boxShadow: T.shadowMd }}>
+        <div style={{ padding: "18px 20px 14px", background: T.card, borderBottom: `1px solid ${T.border}`, display: "flex", alignItems: "flex-start", gap: 12 }}>
+          <div style={{ flex: 1 }}>
+            <div style={{ fontSize: 19, fontWeight: 750, color: T.text }}>Holding Costs · Actual</div>
+            <div style={{ fontSize: 13, color: T.textSub, marginTop: 3 }}>
+              {f.purchaseDate && f.sellingDate ? <>Bought {shortDate(f.purchaseDate)} → selling {shortDate(f.sellingDate)} · <strong style={{ color: T.text }}>{months} months</strong></> : <>Hold period <strong style={{ color: T.text }}>{months} months</strong> (add the purchase + selling dates to use the real dates)</>}
+            </div>
+          </div>
+          <button onClick={onClose} aria-label="Close" style={{ width: 44, height: 44, margin: "-8px -10px 0 0", border: "none", background: "none", fontSize: 24, color: T.textTert, cursor: "pointer" }}>×</button>
+        </div>
+
+        <div style={{ flex: 1, overflowY: "auto", padding: isMobile ? "14px 14px 20px" : "18px 22px 22px" }}>
+          {!canSplit ? (
+            <div>
+              <div style={card}>
+                <div style={{ ...rowS(true), flexWrap: "wrap" }}>
+                  <div style={{ flex: 1, fontSize: 15, fontWeight: 650, color: T.text }}>Total holding costs</div>
+                  <input value={typed} inputMode="decimal" onChange={(e) => setTyped(e.target.value.replace(/[^\d.-]/g, ""))} style={{ ...yrIn, width: 120 }} />
+                </div>
+              </div>
+              <div style={{ fontSize: 13, color: T.textSub, marginTop: 12, lineHeight: 1.45 }}>
+                {loading ? "Checking QuickBooks for this property's holding bills…"
+                  : projectId ? (lines && lines.length ? "This number was typed in, so it's used as-is. Import Holding Costs from the QuickBooks tab to split out taxes and insurance." : "QuickBooks has no holding bills on this project yet.")
+                  : "Link this property to its QuickBooks project (QuickBooks tab) to take the bills from QuickBooks and work out taxes and insurance from the dates."}
+              </div>
+            </div>
+          ) : (
+            <>
+              <div style={card}>
+                {partRow("🧾", "Bills from QuickBooks", "Utilities, water & sewer and everything else", hOn.other, null, false)}
+                {partRow("🏛", "Property taxes", taxSub, calcOff ? hOn.qbTax : hOn.tax, calcOff ? null : yearlyInput("Taxes", taxYr, setTaxYr, planTax), false)}
+                {partRow("🛡", "Insurance", insSub, calcOff ? hOn.qbIns : hOn.ins, calcOff ? null : yearlyInput("Insurance", insYr, setInsYr, planIns), false)}
+                <div style={{ ...rowS(true), background: T.cardAlt }}>
+                  <div style={{ flex: 1, fontSize: 15, fontWeight: 750, color: T.text }}>Total holding costs</div>
+                  <div style={{ fontSize: 18, fontWeight: 800, color: T.gold, fontVariantNumeric: "tabular-nums" }}>{money(h.total)}</div>
+                </div>
+              </div>
+              <div style={{ fontSize: 12.5, color: T.textSub, marginTop: 10, lineHeight: 1.45, padding: "0 4px" }}>
+                QuickBooks shows {money(hOn.qbTotal)} in total.{!calcOff && <> Its tax lines ({money(hOn.qbTax)}) and insurance lines ({money(hOn.qbIns)}) are left out and worked out from the dates instead.</>}
+              </div>
+
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap", marginTop: 14, padding: "0 4px" }}>
+                <span style={{ fontSize: 14, color: T.text }}>Work out taxes & insurance from the dates</span>
+                <span style={segWrap}>
+                  <button onClick={() => setCalcOff(false)} style={seg(!calcOff)}>Yes</button>
+                  <button onClick={() => setCalcOff(true)} style={seg(calcOff)}>No — use QuickBooks</button>
+                </span>
+              </div>
+
+              <div style={{ fontSize: 12, fontWeight: 700, color: T.textTert, letterSpacing: "0.05em", marginTop: 22, padding: "0 4px" }}>QUICKBOOKS HOLDING LINES{loading ? " · updating…" : ""}</div>
+              {groupBlock("tax", "Taxes", calcOff ? "Counted" : "Left out — worked out from the dates")}
+              {groupBlock("ins", "Insurance", calcOff ? "Counted" : "Left out — worked out from the dates")}
+              {groupBlock("other", "Everything else", "Counted from QuickBooks")}
+              <div style={{ fontSize: 12, color: T.textTert, marginTop: 12, padding: "0 4px", lineHeight: 1.45 }}>Wrong group? Tap Tax / Insurance / Other on the line — the app remembers it for this property.</div>
+            </>
+          )}
+        </div>
+
+        <div style={{ padding: "12px 20px calc(12px + env(safe-area-inset-bottom))", background: T.card, borderTop: `1px solid ${T.border}`, display: "flex", gap: 10, justifyContent: "flex-end" }}>
+          <button onClick={onClose} style={{ minHeight: 44, padding: "0 20px", borderRadius: 12, border: "none", background: T.bg, color: T.textSub, fontSize: 15, cursor: "pointer", fontFamily: "inherit" }}>Cancel</button>
+          <button onClick={save} style={{ minHeight: 44, padding: "0 26px", borderRadius: 12, border: "none", background: T.gold, color: "#fff", fontSize: 15, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}>Save</button>
+        </div>
+      </div>
+    </div>
+  );
+}

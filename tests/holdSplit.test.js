@@ -62,3 +62,15 @@ test("holdLinesFrom keeps only the holding account lines", () => {
   const out = holdLinesFrom([{ lineKey: "x#0", account: "Holding Costs", vendor: "PSEG", memo: "m", amount: 12.345, date: "2026-01-02T00" }, { account: "Rehab Costs", amount: 5 }], (a) => /holding/i.test(a));
   assert.deepEqual(out, [{ k: "x#0", d: "2026-01-02", v: "PSEG", m: "m", a: 12.35 }]);
 });
+
+test("older import from before new bills: not split until switched, months still known", () => {
+  const old = { ...base, acHoldSrc: undefined, actualHoldingCosts: "3000" };
+  const h = acHoldingOf(old);
+  assert.equal(h.split, false);
+  assert.equal(h.qbDiffers, true);
+  assert.equal(h.lineSum, 4000);
+  assert.equal(h.total, 3000);
+  assert.equal(h.months, 6);
+  // stamped QuickBooks with a stale saved total → the lines win
+  assert.equal(acHoldingOf({ ...base, actualHoldingCosts: "3000" }).total, 4200);
+});

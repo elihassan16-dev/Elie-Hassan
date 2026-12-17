@@ -24,6 +24,7 @@ export function ActualHoldingSheet({ f, projectId, fetchTx, isHolding, isMobile,
   const [loading, setLoading] = useState(false);
   const [typed, setTyped] = useState(String(f.actualHoldingCosts ?? ""));
   const [open, setOpen] = useState({ tax: true, ins: true, other: false });
+  const [src, setSrc] = useState(f.acHoldSrc);        // "qb" | "manual" | undefined (older deals)
 
   // Pull the project's holding lines (server-cached) so the list is current.
   useEffect(() => {
@@ -38,9 +39,9 @@ export function ActualHoldingSheet({ f, projectId, fetchTx, isHolding, isMobile,
   }, [projectId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const draft = useMemo(() => ({
-    ...f, acHoldFix: fix, acHoldTaxYr: taxYr, acHoldInsYr: insYr, acHoldCalcOff: calcOff,
+    ...f, acHoldSrc: src, acHoldFix: fix, acHoldTaxYr: taxYr, acHoldInsYr: insYr, acHoldCalcOff: calcOff,
     ...(lines ? { acHoldQb: { at: Date.now(), lines } } : {}),
-  }), [f, fix, taxYr, insYr, calcOff, lines]);
+  }), [f, src, fix, taxYr, insYr, calcOff, lines]);
   const h = acHoldingOf(draft);
   const hOn = acHoldingOf({ ...draft, acHoldCalcOff: false });   // the split, even while switched off
   const canSplit = hOn.canSplit;
@@ -48,12 +49,19 @@ export function ActualHoldingSheet({ f, projectId, fetchTx, isHolding, isMobile,
   const save = () => {
     const vals = { acHoldFix: fix, acHoldTaxYr: taxYr, acHoldInsYr: insYr, acHoldCalcOff: calcOff };
     if (fresh) vals.acHoldQb = { at: Date.now(), lines: fresh };
-    if (canSplit && !f.acHoldSrc) vals.acHoldSrc = "qb";
-    if (!canSplit && typed !== String(f.actualHoldingCosts ?? "")) { vals.actualHoldingCosts = typed; vals.acHoldSrc = "manual"; }
+    if (canSplit) {
+      // From QuickBooks: keep the saved total in step with its lines (new bills since the last import).
+      vals.acHoldSrc = "qb";
+      const q = String(Math.round(hOn.lineSum));
+      if (q !== String(f.actualHoldingCosts ?? "")) vals.actualHoldingCosts = q;
+    } else {
+      if (src !== f.acHoldSrc) vals.acHoldSrc = src;
+      if (typed !== String(f.actualHoldingCosts ?? "")) { vals.actualHoldingCosts = typed; vals.acHoldSrc = "manual"; }
+    }
     onSave(vals); onClose();
   };
 
-  const months = hOn.months;
+  const months = hOn.months ?? h.months ?? 0;
   const groups = { tax: [], ins: [], other: [] };
   (hOn.lines || []).forEach((l) => groups[l.cat].push(l));
   const sum = (arr) => arr.reduce((s, l) => s + l.a, 0);
@@ -146,11 +154,24 @@ export function ActualHoldingSheet({ f, projectId, fetchTx, isHolding, isMobile,
                   <input value={typed} inputMode="decimal" onChange={(e) => setTyped(e.target.value.replace(/[^\d.-]/g, ""))} style={{ ...yrIn, width: 120 }} />
                 </div>
               </div>
-              <div style={{ fontSize: 13, color: T.textSub, marginTop: 12, lineHeight: 1.45 }}>
-                {loading ? "Checking QuickBooks for this property's holding bills…"
-                  : projectId ? (lines && lines.length ? "This number was typed in, so it's used as-is. Import Holding Costs from the QuickBooks tab to split out taxes and insurance." : "QuickBooks has no holding bills on this project yet.")
-                  : "Link this property to its QuickBooks project (QuickBooks tab) to take the bills from QuickBooks and work out taxes and insurance from the dates."}
-              </div>
+              {lines && lines.length > 0 ? (
+                <div style={{ ...card, marginTop: 14, padding: "14px 16px" }}>
+                  <div style={{ fontSize: 15, fontWeight: 650, color: T.text }}>QuickBooks has {money(hOn.lineSum)} in holding bills for this property</div>
+                  <div style={{ fontSize: 13, color: T.textSub, marginTop: 4, lineHeight: 1.45 }}>
+                    {src === "manual"
+                      ? "The number above was typed in by hand, so it's used as-is."
+                      : `The ${money(Number(f.actualHoldingCosts) || 0)} above doesn't match it — it's an older QuickBooks number from before newer bills came in, or it was typed in.`}
+                    {" "}Switch to QuickBooks to take the bills from there and work out taxes and insurance from the dates.
+                  </div>
+                  <button onClick={() => setSrc("qb")} style={{ marginTop: 12, minHeight: 44, width: "100%", borderRadius: 12, border: "none", background: T.gold, color: "#fff", fontSize: 15, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}>Use QuickBooks + work out taxes & insurance</button>
+                </div>
+              ) : (
+                <div style={{ fontSize: 13, color: T.textSub, marginTop: 12, lineHeight: 1.45 }}>
+                  {loading ? "Checking QuickBooks for this property's holding bills…"
+                    : projectId ? "QuickBooks has no holding bills on this project yet, so the number above is used as-is."
+                    : "Link this property to its QuickBooks project (QuickBooks tab) to take the bills from QuickBooks and work out taxes and insurance from the dates."}
+                </div>
+              )}
             </div>
           ) : (
             <>
@@ -180,6 +201,7 @@ export function ActualHoldingSheet({ f, projectId, fetchTx, isHolding, isMobile,
               {groupBlock("ins", "Insurance", calcOff ? "Counted" : "Left out — worked out from the dates")}
               {groupBlock("other", "Everything else", "Counted from QuickBooks")}
               <div style={{ fontSize: 12, color: T.textTert, marginTop: 12, padding: "0 4px", lineHeight: 1.45 }}>Wrong group? Tap Tax / Insurance / Other on the line — the app remembers it for this property.</div>
+              <button onClick={() => { setSrc("manual"); setTyped(String(Math.round(h.total))); }} style={{ marginTop: 8, minHeight: 44, border: "none", background: "none", color: T.blue, fontSize: 13.5, cursor: "pointer", fontFamily: "inherit", padding: "0 4px" }}>Type my own number instead</button>
             </>
           )}
         </div>

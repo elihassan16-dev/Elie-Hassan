@@ -7,6 +7,8 @@ import { useOneDrive } from "./onedrive/useOneDrive";
 import { useOutlookMail, groupChains, setMailSignature } from "./outlook/useOutlookMail";
 import { MailSignatureSheet } from "./mailSignature";
 import { DealSummarySheet } from "./dealSummary";
+import { ActualHoldingSheet } from "./actualHolding";
+import { acHoldingOf, holdLinesFrom } from "../lib/holdSplit.js";
 import { finLocked, proformaUpdate, useDealHistorySync, SoldDealSheet, buildDealRecord } from "./dealHistory";
 import { memGet as mailMemGet, cacheGet as mailCacheGet, cachePut as mailCachePut, unreadGet as mailUnreadGet, unreadPut as mailUnreadPut } from "./mailCache";
 import { forceUpdate } from "./autoUpdate";
@@ -2249,6 +2251,7 @@ function FinOverview({property,onUpdate}){
   const[showSelling,setShowSelling]=useState(false);
   const[showHolding,setShowHolding]=useState(false);
   const[showActualSelling,setShowActualSelling]=useState(false);
+  const[showAcHolding,setShowAcHolding]=useState(false);
   const[showActualFinancing,setShowActualFinancing]=useState(false);
   const[showFinancingP,setShowFinancingP]=useState(false);
   const[showActual,setShowActual]=useState(!!f.useActualProfit);
@@ -2338,7 +2341,8 @@ function FinOverview({property,onUpdate}){
   const acPP     = n(f.actualPurchasePrice);
   const acBuying = n(f.actualBuyingCosts);
   const acRehab  = n(f.actualRehabCosts);
-  const acHolding= n(f.actualHoldingCosts);
+  // QuickBooks minus its tax/insurance lines + taxes & insurance from the dates (lib/holdSplit.js).
+  const acHolding= acHoldingOf(f).total;
   const acCosts  = acPP+acBuying+acRehab+acOB+acHolding;
 
   // ── Actual selling costs — own popup, blank by default ──
@@ -2383,6 +2387,9 @@ function FinOverview({property,onUpdate}){
           Financial Overview's lines when nothing's been entered yet. */}
       {showActualSelling&&<SellingCostsPopup items={acSellingItems.length?acSellingItems:(f.sellingCostItems||[]).map(i=>({...i}))} salePrice={f.actualSalePrice||f.salePrice} currentResp={f.transferTaxResp} allowInhouse={!f.acInhouseApplied} onChange={(items,total)=>upMany({actualSellingCostItems:items,actualSellingCosts:String(total),...(inhouseEligible(items)?{acInhouseApplied:true}:{})})} onClose={()=>setShowActualSelling(false)}/>}
       {showFinancingP&&<FinancingPopup fin={f} onSave={(vals)=>upMany(vals)} onClose={()=>setShowFinancingP(false)}/>}
+      {showAcHolding&&<ActualHoldingSheet f={f} projectId={qbConnected2?property.qbProjectId:null} isMobile={isMobile}
+        fetchTx={(id)=>qbAuthFetch(`/api/quickbooks/transactions?customerId=${encodeURIComponent(id)}`).then(d=>d.items||[])}
+        isHolding={(a)=>qbBucket(a)==="holding"} onSave={(vals)=>upMany(vals)} onClose={()=>setShowAcHolding(false)}/>}
       {showActualFinancing&&<ActualFinancingPopup f={f} liveHmTotal={liveHmTotal} liveGapPrinc={equityRequired} actualHoldMonths={actualHoldMonths} locDraws={locDraws}
         excludedDraws={(property.locDrawsExcluded||[]).filter(id=>(draws||[]).some(d=>String(d.id)===String(id))).length}
         onExcludeDraw={(id)=>onUpdate(property.id,"locDrawsExcluded",[...(property.locDrawsExcluded||[]).filter(x=>String(x)!==String(id)),id])}
@@ -2500,7 +2507,7 @@ function FinOverview({property,onUpdate}){
             </div>}
           </>}
           <PopupGridRow label="Holding Costs" pVal={holdingTotal} onOpenP={pLocked?null:()=>setShowHolding(true)} onLockedTap={lockTap}
-            aVal={f.actualHoldingCosts} aEdit={v=>up("actualHoldingCosts",v)} showActual={showActual} dimP={f.useActualProfit}/>
+            aVal={acHolding} aIsPopup onOpenA={()=>setShowAcHolding(true)} showActual={showActual} dimP={f.useActualProfit}/>
           <TotalGridRow label="Total Costs" pVal={totalCosts} aVal={showActual&&acCosts!==0?acCosts:null} showActual={showActual} dimP={f.useActualProfit}/>
         </div>
 
@@ -4862,7 +4869,12 @@ function QuickBooksTab({property,onUpdate}){
     if(sel.rehab)   put("actualRehabCosts",b.rehab);
     if(ch.actualRehabCosts!==undefined)ch.acRehabSrc="qb"; // QuickBooks = paid so far → open bills come off too
     if(sel.buying)  put("actualBuyingCosts",b.buying);
-    if(sel.holding&&b.holding!==0){ch.actualHoldingCosts=String(Math.round(b.holding));ch.actualHoldingCostItems=[];}
+    if(sel.holding&&b.holding!==0){
+      ch.actualHoldingCosts=String(Math.round(b.holding));ch.actualHoldingCostItems=[];ch.acHoldSrc="qb";
+      // Keep the holding LINES too, so taxes + insurance can be split out and worked
+      // out from the dates instead (lib/holdSplit.js, Elie 12/17/26).
+      if(txns)ch.acHoldQb={at:Date.now(),lines:holdLinesFrom(txns,a=>qbBucket(a)==="holding")};
+    }
     if(sel.selling) put("actualSellingCosts",b.selling);
     // Debt service / interest: opt-in. When checked, use the interest actually
     // booked in QuickBooks as the actual debt service — written into the interest
@@ -4881,17 +4893,17 @@ function QuickBooksTab({property,onUpdate}){
     ch.useActualProfit=true;
     onUpdate(property.id,"financials",{...f,...ch});
     setFlash(auto?"↻ Auto-synced the selected QuickBooks lines into your Actual columns.":"✓ Imported the selected lines into the Actual columns — check Financial Overview.");
-  },[property.id,property.financials,property.qbImportFields,onUpdate]);
+  },[property.id,property.financials,property.qbImportFields,onUpdate,txns]);
   const doImport=()=>applyImport(pnl,{auto:false});
 
   // Auto-sync: whenever fresh numbers load for a mapped project, mirror them into
   // the Actual columns (unless the user turned auto-sync off for this property).
   useEffect(()=>{
-    if(!pnl||!sel||!autoSync)return;
+    if(!pnl||!sel||!autoSync||txns===null)return; // wait for the lines too (holding split)
     if(autoImported.current===sel)return;
     autoImported.current=sel;
     applyImport(pnl,{auto:true});
-  },[pnl,sel,autoSync]);// eslint-disable-line
+  },[pnl,sel,autoSync,txns]);// eslint-disable-line
 
   // Cost-bucket totals from the P&L (already-correct signed amounts).
   const bucketTotals=useMemo(()=>{

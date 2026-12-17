@@ -1,6 +1,9 @@
 import { fetchShowings, checkNewShowings } from "../../lib/showings.js";
 import { requireTeamUser } from "../../lib/quickbooks.js";
 
+// The feed pull is capped at 15 s (lib/showings.js); never let this run for minutes.
+export const config = { maxDuration: 30 };
+
 export default async function handler(req, res) {
   const user = await requireTeamUser(req);
   if (!user) { res.status(401).json({ error: "Not signed in." }); return; }

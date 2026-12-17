@@ -7,6 +7,9 @@
 import { checkNewShowings } from "../../lib/showings.js";
 import { checkAttorneyReview } from "../../lib/attorneyReview.js";
 
+// Hard stop well past the 15 s feed cap — a stuck call can never run for minutes again.
+export const config = { maxDuration: 30 };
+
 export default async function handler(req, res) {
   res.setHeader("Cache-Control", "no-store, max-age=0");
   const r = await checkNewShowings();

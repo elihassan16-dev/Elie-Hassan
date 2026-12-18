@@ -153,3 +153,64 @@ test("recent_calls output (printed for review)", async () => {
   const run = await load();
   console.log(await run("recent_calls", {}, me));
 });
+
+// ── Files the user uploads in the Claude chat: {name, content_base64} ───────
+const PDF = Buffer.from("%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n");
+const spyPosts = async (fn) => {
+  const real = globalThis.fetch, posted = [];
+  globalThis.fetch = async (url, opts = {}) => {
+    if (/graph\.microsoft\.com.*\/attachments$/.test(String(url)) && (opts.method || "").toUpperCase() === "POST") posted.push(JSON.parse(opts.body));
+    if (/graph\.microsoft\.com.*\/users\/[^/]+\/messages$/.test(String(url)) && (opts.method || "").toUpperCase() === "POST") return json({ id: "DRAFT" }, 201);
+    return real(url, opts);
+  };
+  try { return { out: await fn(), posted }; } finally { globalThis.fetch = real; }
+};
+
+test("reply_email: attaches a PDF uploaded in the chat (base64)", async () => {
+  const run = await load();
+  graphLog.length = 0;
+  const { out, posted } = await spyPosts(() => run("reply_email", { id: "MSG", body: "Signed copy attached.", attachments: [{ name: "Signed Contract.pdf", content_base64: PDF.toString("base64") }], confirmed: true }, me));
+  assert.equal(out, "Reply sent from elie@example.com — attached Signed Contract.pdf.");
+  assert.equal(posted.length, 1);
+  assert.equal(posted[0].name, "Signed Contract.pdf");
+  assert.equal(posted[0].contentType, "application/pdf");          // guessed from the name
+  assert.equal(Buffer.from(posted[0].contentBytes, "base64").toString(), PDF.toString());
+  assert.deepEqual(graphLog.filter((x) => !x.startsWith("GET")), [
+    "POST /users/elie%40example.com/messages/MSG/createReply",
+    "PATCH /users/elie%40example.com/messages/DRAFT",
+    "POST /users/elie%40example.com/messages/DRAFT/attachments",
+    "POST /users/elie%40example.com/messages/DRAFT/send",
+  ]);
+});
+
+test("send_email: uploaded file (data: URL, line breaks) + a file from another email", async () => {
+  const run = await load();
+  graphLog.length = 0;
+  const b64 = PDF.toString("base64").replace(/(.{20})/g, "$1\n");
+  const { out, posted } = await spyPosts(() => run("send_email", { to: ["buyer@example.com"], subject: "Docs", body: "Here you go", attachments: [{ name: "C:\\Users\\Elie\\Invoice.pdf", content_base64: `data:application/pdf;base64,${b64}` }, { email_id: "SRC", attachment: "Contract" }], confirmed: true }, me));
+  assert.match(out, /attached Invoice\.pdf, Contract\.pdf\.$/);
+  assert.equal(posted[0].name, "Invoice.pdf");                      // path stripped
+  assert.equal(Buffer.from(posted[0].contentBytes, "base64").toString(), PDF.toString());
+});
+
+test("uploaded files: needs confirmed, a name, real base64, and ≤ 20 MB — all before any draft", async () => {
+  const run = await load();
+  graphLog.length = 0;
+  const ok = { name: "a.pdf", content_base64: PDF.toString("base64") };
+  await assert.rejects(() => run("reply_email", { id: "MSG", body: "x", attachments: [ok] }, me), /Not sent/);
+  await assert.rejects(() => run("reply_email", { id: "MSG", body: "x", attachments: [{ content_base64: ok.content_base64 }], confirmed: true }, me), /needs a name/);
+  await assert.rejects(() => run("reply_email", { id: "MSG", body: "x", attachments: [{ name: "a.pdf", content_base64: "not base64 !!" }], confirmed: true }, me), /isn't valid base64/);
+  await assert.rejects(() => run("reply_email", { id: "MSG", body: "x", attachments: [{ name: "a.pdf", content_base64: "" }], confirmed: true }, me), /empty/);
+  const big = Buffer.alloc(20 * 1024 * 1024 + 10).toString("base64");
+  await assert.rejects(() => run("reply_email", { id: "MSG", body: "x", attachments: [{ name: "big.pdf", content_base64: big }], confirmed: true }, me), /over 20 MB/);
+  assert.ok(!graphLog.some((x) => /createReply|\/send$/.test(x)));
+});
+
+test("uploaded file over 3 MB goes through an upload session", async () => {
+  const run = await load();
+  graphLog.length = 0; uploadChunks = [];
+  const out = await run("reply_email", { id: "MSG", body: "Plans", attachments: [{ name: "Plans.pdf", content_base64: Buffer.alloc(BIG).toString("base64") }], confirmed: true }, me);
+  assert.equal(out, "Reply sent from elie@example.com — attached Plans.pdf.");
+  assert.ok(graphLog.includes("POST /users/elie%40example.com/messages/DRAFT/attachments/createUploadSession"));
+  assert.equal(uploadChunks.reduce((t, c) => t + c.len, 0), BIG);
+});

@@ -14,7 +14,16 @@ const CATS = [["tax", "Tax"], ["ins", "Insurance"], ["other", "Other"]];
 
 const cleanMemo = (m) => compactMemo(m);
 
-export function ActualHoldingSheet({ f, projectId, fetchTx, isHolding, isMobile, onSave, onClose }) {
+// Which QuickBooks screen opens a transaction (qbo.intuit.com/app/<page>?txnId=).
+const QBO_PAGE = (t) => { const s = String(t || "").toLowerCase();
+  if (s.includes("journal")) return "journal"; if (s.includes("bill payment")) return "billpayment"; if (s.includes("bill")) return "bill";
+  if (s.includes("deposit")) return "deposit"; if (s.includes("check")) return "check"; if (s.includes("credit card")) return "creditcardcredit";
+  if (s.includes("transfer")) return "transfer"; if (s.includes("vendor credit")) return "vendorcredit"; return "expense"; };
+const txIdOf = (l) => String(l.k || "").split("#")[0].replace(/[^0-9]/g, "");
+// What to call a line that has no payee or memo (closing-statement journal entries).
+const lineTitle = (l) => l.v || cleanMemo(l.m) || (l.t ? `${/journal/i.test(l.t) ? "Journal entry" : l.t}${l.n ? ` #${l.n}` : ""}` : "QuickBooks entry");
+
+export function ActualHoldingSheet({ f, projectId, fetchTx, fetchTxn, isHolding, isMobile, onSave, onClose }) {
   const [fix, setFix] = useState(() => ({ ...(f.acHoldFix || {}) }));
   const [taxYr, setTaxYr] = useState(f.acHoldTaxYr ?? "");
   const [insYr, setInsYr] = useState(f.acHoldInsYr ?? "");
@@ -24,6 +33,17 @@ export function ActualHoldingSheet({ f, projectId, fetchTx, isHolding, isMobile,
   const [loading, setLoading] = useState(false);
   const [typed, setTyped] = useState(String(f.actualHoldingCosts ?? ""));
   const [open, setOpen] = useState({ tax: true, ins: true, other: false });
+  const [txOpen, setTxOpen] = useState(null);         // line key whose whole QuickBooks entry is shown
+  const [txData, setTxData] = useState({});           // txnId → {loading|error|entity,docNumber,date,lines}
+  const showTx = (l) => {
+    if (txOpen === l.k) { setTxOpen(null); return; }
+    setTxOpen(l.k);
+    const id = txIdOf(l);
+    if (!id || !fetchTxn || txData[id]) return;
+    setTxData((d) => ({ ...d, [id]: { loading: true } }));
+    fetchTxn(id, l.t || "Journal Entry").then((r) => setTxData((d) => ({ ...d, [id]: r || { lines: [] } })))
+      .catch(() => setTxData((d) => ({ ...d, [id]: { error: true } })));
+  };
   const [src, setSrc] = useState(f.acHoldSrc);        // "qb" | "manual" | undefined (older deals)
 
   // Pull the project's holding lines (server-cached) so the list is current.
@@ -92,15 +112,49 @@ export function ActualHoldingSheet({ f, projectId, fetchTx, isHolding, isMobile,
     </div>
   );
 
+  const txDetail = (l) => {
+    const id = txIdOf(l); const d = txData[id] || { loading: true };
+    const isClosing = (d.lines || []).some((x) => /purchase price/i.test(x.account)) || (f.purchaseDate && l.d === f.purchaseDate && /journal/i.test(l.t || ""));
+    const kind = /journal/i.test(l.t || "") ? "Journal entry" : (l.t || "Transaction");
+    return (
+      <div style={{ marginTop: 10, background: T.bg, borderRadius: 12, padding: "10px 12px" }}>
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
+          <span style={{ fontSize: 13, fontWeight: 700, color: T.text }}>{kind}{(d.docNumber || l.n) ? ` #${d.docNumber || l.n}` : ""} · {shortDate(d.date || l.d)}</span>
+          {id && <a href={`https://qbo.intuit.com/app/${QBO_PAGE(l.t)}?txnId=${id}`} target="_blank" rel="noreferrer" style={{ fontSize: 13, color: T.blue, textDecoration: "none", padding: "8px 0" }}>Open in QuickBooks ↗</a>}
+        </div>
+        {isClosing && <div style={{ fontSize: 12.5, color: T.text, background: T.goldLight, borderRadius: 8, padding: "8px 10px", margin: "6px 0 4px", lineHeight: 1.45 }}>📄 This is the closing-statement entry from the purchase. QuickBooks has no description on this line — the settlement statement shows what it is (usually the property-tax or insurance part).</div>}
+        {d.loading ? <div style={{ fontSize: 12.5, color: T.textTert, padding: "6px 0" }}>Loading the entry from QuickBooks…</div>
+          : d.error ? <div style={{ fontSize: 12.5, color: T.textTert, padding: "6px 0" }}>Couldn't load it — try Open in QuickBooks.</div>
+          : (d.lines || []).length === 0 ? <div style={{ fontSize: 12.5, color: T.textTert, padding: "6px 0" }}>No other lines.</div>
+          : <div style={{ marginTop: 4 }}>
+              <div style={{ fontSize: 11.5, fontWeight: 700, color: T.textTert, letterSpacing: "0.04em", padding: "4px 0" }}>EVERY LINE IN THIS ENTRY</div>
+              {d.lines.map((x, i) => {
+                const mine = /holding/i.test(x.account) && Math.abs(Math.abs(x.amount) - Math.abs(l.a)) < 0.01;
+                const credit = /credit/i.test(x.postingType || "");
+                return (
+                  <div key={i} style={{ display: "flex", gap: 10, alignItems: "baseline", padding: "6px 0", borderTop: i ? `1px solid ${T.border}` : "none" }}>
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <div style={{ fontSize: 13, fontWeight: mine ? 750 : 500, color: mine ? T.gold : T.text }}>{x.account || "—"}{mine ? "  ← this line" : ""}</div>
+                      {(x.description || x.customer) && <div style={{ fontSize: 12, color: T.textTert, marginTop: 1 }}>{[x.description, x.customer].filter(Boolean).join(" · ")}</div>}
+                    </div>
+                    <div style={{ fontSize: 13, fontWeight: mine ? 750 : 550, color: T.text, fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}>{credit ? "−" : ""}{cents(x.amount)}</div>
+                  </div>
+                );
+              })}
+            </div>}
+      </div>
+    );
+  };
   const lineRow = (l, last) => (
     <div key={l.k} style={{ padding: "10px 14px", borderBottom: last ? "none" : `1px solid ${T.border}` }}>
-      <div style={{ display: "flex", alignItems: "baseline", gap: 10 }}>
+      <button onClick={() => showTx(l)} style={{ display: "flex", alignItems: "baseline", gap: 10, width: "100%", background: "none", border: "none", padding: 0, textAlign: "left", cursor: "pointer", fontFamily: "inherit", minHeight: 40 }}>
         <div style={{ flex: 1, minWidth: 0 }}>
-          <div style={{ fontSize: 14, fontWeight: 600, color: T.text, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{l.v || cleanMemo(l.m) || "QuickBooks entry"}</div>
-          <div style={{ fontSize: 12, color: T.textTert, marginTop: 1, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{shortDate(l.d)}{l.m ? ` · ${cleanMemo(l.m)}` : ""}</div>
+          <div style={{ fontSize: 14, fontWeight: 600, color: T.text, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{lineTitle(l)}</div>
+          <div style={{ fontSize: 12, color: T.textTert, marginTop: 1, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{shortDate(l.d)}{l.m ? ` · ${cleanMemo(l.m)}` : ""}{f.purchaseDate && l.d === f.purchaseDate ? " · closing day" : ""}</div>
         </div>
-        <div style={{ fontSize: 14, fontWeight: 650, color: l.a < 0 ? T.green : T.text, fontVariantNumeric: "tabular-nums" }}>{cents(l.a)}</div>
-      </div>
+        <div style={{ fontSize: 14, fontWeight: 650, color: l.a < 0 ? T.green : T.text, fontVariantNumeric: "tabular-nums" }}>{cents(l.a)} <span style={{ color: T.textTert, fontWeight: 500, fontSize: 12 }}>{txOpen === l.k ? "▾" : "▸"}</span></div>
+      </button>
+      {txOpen === l.k && txDetail(l)}
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginTop: 7, gap: 8 }}>
         <span style={{ fontSize: 11.5, color: l.auto ? T.textTert : T.gold, fontWeight: l.auto ? 500 : 650 }}>{l.auto ? "Sorted automatically" : "You sorted this"}</span>
         <span style={segWrap}>
@@ -200,7 +254,7 @@ export function ActualHoldingSheet({ f, projectId, fetchTx, isHolding, isMobile,
               {groupBlock("tax", "Taxes", calcOff ? "Counted" : "Left out — worked out from the dates")}
               {groupBlock("ins", "Insurance", calcOff ? "Counted" : "Left out — worked out from the dates")}
               {groupBlock("other", "Everything else", "Counted from QuickBooks")}
-              <div style={{ fontSize: 12, color: T.textTert, marginTop: 12, padding: "0 4px", lineHeight: 1.45 }}>Wrong group? Tap Tax / Insurance / Other on the line — the app remembers it for this property.</div>
+              <div style={{ fontSize: 12, color: T.textTert, marginTop: 12, padding: "0 4px", lineHeight: 1.45 }}>Tap a line to see the whole QuickBooks entry behind it. Wrong group? Tap Tax / Insurance / Other — the app remembers it for this property.</div>
               <button onClick={() => { setSrc("manual"); setTyped(String(Math.round(h.total))); }} style={{ marginTop: 8, minHeight: 44, border: "none", background: "none", color: T.blue, fontSize: 13.5, cursor: "pointer", fontFamily: "inherit", padding: "0 4px" }}>Type my own number instead</button>
             </>
           )}

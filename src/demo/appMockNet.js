@@ -108,10 +108,21 @@ export async function qbAuthFetch(path) {
     { id: "d3", lineKey: "d3#0", date: "2026-08-07", vendor: "Millville Housing Authority", memo: "HAP", account: "Rental Income:516 High St", section: "Income", type: "Deposit", amount: 2047 },
     { id: "d4", lineKey: "d4#0", date: "2026-09-12", vendor: "City of Millville", memo: "Water & sewer", account: "Utilities", section: "Expenses", type: "Bill Payment", amount: 214.4 },
   ] };
+  if (p.includes("/api/quickbooks/txn-lines") && p.includes("id=16577")) return { entity: "JournalEntry", docNumber: "614", date: "2026-04-01", lines: [
+    { account: "Purchase Price", amount: 150000, postingType: "Debit", description: "", customer: "1030 Hanover Blvd" },
+    { account: "Property Deposit Account", amount: 5000, postingType: "Credit", description: "", customer: "1030 Hanover Blvd" },
+    { account: "Mortgage Payable:Mortgage (1030 Hanover)", amount: 135000, postingType: "Credit", description: "", customer: "1030 Hanover Blvd" },
+    { account: "Holding Costs", amount: 138.42, postingType: "Credit", description: "", customer: "1030 Hanover Blvd" },
+    { account: "Debt Service", amount: 2210.4, postingType: "Debit", description: "", customer: "1030 Hanover Blvd" },
+    { account: "Holding Costs", amount: 1378.6, postingType: "Debit", description: "", customer: "1030 Hanover Blvd" },
+    { account: "Buying Costs", amount: 6240, postingType: "Debit", description: "", customer: "1030 Hanover Blvd" },
+    { account: "Checking (3185)", amount: 19690.58, postingType: "Credit", description: "", customer: "1030 Hanover Blvd" },
+  ] };
   // 🏠 Actual holding split preview: 1030 Hanover's QuickBooks holding lines.
   if (p.includes("/api/quickbooks/transactions") && p.includes("customerId=qb-1003")) return { items: [
       { id: "h1", lineKey: "h1#0", date: "2026-04-02", vendor: "Elmsure Insurance", memo: "homeowners insurance elmsure", account: "Holding Costs", section: "COGS", type: "Expense", amount: 1980.0 },
-      { id: "h2", lineKey: "h2#0", date: "2026-04-02", vendor: "1030 Hanover Blvd", memo: "taxes", account: "Holding Costs", section: "COGS", type: "Expense", amount: 1240.18 },
+      { id: "16577", lineKey: "16577#0", date: "2026-04-01", vendor: "", memo: "", num: "614", account: "Holding Costs", section: "COGS", type: "Journal Entry", amount: 1378.60 },
+      { id: "16577", lineKey: "16577#1", date: "2026-04-01", vendor: "", memo: "", num: "614", account: "Holding Costs", section: "COGS", type: "Journal Entry", amount: -138.42 },
       { id: "h3", lineKey: "h3#0", date: "2026-05-15", vendor: "Pemberton Township", memo: "ORIG CO NAME:PEMBERTON TOWNSH ORIG ID:XXXXXX9161 IND NAME:GOLDST ONE PROPERTIES L PembTWPTax TRN: XXXXXX9164 TC", account: "Holding Costs", section: "COGS", type: "Expense", amount: 176.73 },
       { id: "h4", lineKey: "h4#0", date: "2026-05-15", vendor: "Pemberton Township", memo: "ORIG CO NAME:PEMBERTON TOWNSH ORIG ID:XXXXXX9161 IND NAME:GOLDST ONE PROPERTIES L PembTWPSewer TRN: XXXXXX9171 TC", account: "Holding Costs", section: "COGS", type: "Expense", amount: 189.78 },
       { id: "h5", lineKey: "h5#0", date: "2026-06-15", vendor: "Atlantic City Electric", memo: "ORIG CO NAME:AC Electric SDPY ORIG ID:XXXXXX6001 IND NAME :GOLDSTONE PROPERTIES TELEPHONE TRN: XXXXXX0200 TC", account: "Holding Costs", section: "COGS", type: "Expense", amount: 212.4 },

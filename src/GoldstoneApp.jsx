@@ -2389,6 +2389,7 @@ function FinOverview({property,onUpdate}){
       {showFinancingP&&<FinancingPopup fin={f} onSave={(vals)=>upMany(vals)} onClose={()=>setShowFinancingP(false)}/>}
       {showAcHolding&&<ActualHoldingSheet f={f} projectId={qbConnected2?property.qbProjectId:null} isMobile={isMobile}
         fetchTx={(id)=>qbAuthFetch(`/api/quickbooks/transactions?customerId=${encodeURIComponent(id)}`).then(d=>d.items||[])}
+        fetchTxn={(id,type)=>qbAuthFetch(`/api/quickbooks/txn-lines?id=${encodeURIComponent(id)}&type=${encodeURIComponent(type)}`)}
         isHolding={(a)=>qbBucket(a)==="holding"} onSave={(vals)=>upMany(vals)} onClose={()=>setShowAcHolding(false)}/>}
       {showActualFinancing&&<ActualFinancingPopup f={f} liveHmTotal={liveHmTotal} liveGapPrinc={equityRequired} actualHoldMonths={actualHoldMonths} locDraws={locDraws}
         excludedDraws={(property.locDrawsExcluded||[]).filter(id=>(draws||[]).some(d=>String(d.id)===String(id))).length}
